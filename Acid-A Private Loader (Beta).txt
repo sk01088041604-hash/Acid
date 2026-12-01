@@ -1,0 +1,3380 @@
+--!strict
+-- ==============================================================================
+-- INTEGRATED ACID ONTOP ENGINE MATRIX (COMPACT MOBILE + CONFIG + CROSSHAIR STICK)
+-- Search bar + Unload Loader + Custom Load Notification
+-- UPDATED: Script Detail Pages | Colours | Pin | Recently Deleted | Hidden flows
+-- ==============================================================================
+
+if not game:IsLoaded() then
+    game.Loaded:Wait()
+end
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Stats = game:GetService("Stats")
+local HttpService = game:GetService("HttpService")
+local GuiService = game:GetService("GuiService")
+local SoundService = game:GetService("SoundService")
+local TextService = game:GetService("TextService")
+
+local player = Players.LocalPlayer
+while not player do
+    task.wait(0.1)
+    player = Players.LocalPlayer
+end
+local playerGui = player:WaitForChild("PlayerGui")
+
+local STORAGE_FILE: string = "AxiomV9_Settings.json"
+
+local SCRIPT_COLOR_ORDER = {"Original", "Red", "Orange", "Yellow", "Green", "Blue", "Purple", "Rainbow"}
+local SCRIPT_COLOR_MAP = {
+    Original = Color3.fromRGB(45, 45, 45), -- original grey look
+    Red      = Color3.fromRGB(220, 55, 55),
+    Orange   = Color3.fromRGB(230, 140, 40),
+    Yellow   = Color3.fromRGB(230, 210, 50),
+    Green    = Color3.fromRGB(55, 200, 85),
+    Blue     = Color3.fromRGB(55, 145, 235),
+    Purple   = Color3.fromRGB(160, 80, 220),
+    Rainbow  = Color3.fromRGB(180, 180, 180), -- fallback, overridden by rainbow loop
+}
+
+local SystemConfig = {
+    SavedScripts = {} :: { [string]: { Code: string } },
+    HiddenScripts = {} :: { [string]: { Code: string } },
+    RecentlyDeletedScripts = {} :: { [string]: { Code: string, DeletedAt: number } },
+    LuaAutoLoadScripts = {} :: { [string]: boolean },
+    ScriptColors = {} :: { [string]: string },
+    PinnedScripts = {} :: { [string]: boolean },
+    CustomName = "ACID ONTOP" :: string,
+    ShineEnabled = true :: boolean,
+    CrosshairText = "femboy" :: string,
+    WaveTextEnabled = false :: boolean,
+    WaveSpeed = 5.0 :: number,
+    CrosshairEnabled = true :: boolean,
+    CrosshairGlowEnabled = true :: boolean,
+    CrosshairTextGlowEnabled = true :: boolean,
+    CrosshairTextEnabled = true :: boolean,
+    CrosshairStickEnabled = false :: boolean,
+    StickSmoothing = 12 :: number,
+    StickFOV = 250 :: number,
+    StickTeamCheck = true :: boolean,
+    SavedUIPosition = {} :: { [string]: number },
+    CrosshairSpinSpeed = 200 :: number,
+    CrosshairPulseSpeed = 5 :: number,
+    CrosshairOutlineEnabled = false :: boolean,
+    CrosshairTextOutlineEnabled = false :: boolean,
+    CrosshairMode = "Default" :: string,
+    CrosshairColorMode = "Rainbow" :: string,
+    LineThickness = 1 :: number,
+    WordThickness = 1.5 :: number,
+    HitSoundEnabled = false :: boolean,
+    KillSoundEnabled = false :: boolean,
+    KillSoundId = "103966419660274" :: string,
+    SavedKillSounds = {} :: { [string]: string },
+    SavedMusic = {} :: { [string]: string },
+    MusicAutoPlay = {} :: { [string]: boolean },
+    UEThemeEnabled = false :: boolean,
+    RainbowLoaderEnabled = false :: boolean,
+    LoadNotificationName = "Loaded Acid Loader" :: string,
+    NotificationsEnabled = true :: boolean,
+    NotificationSide = "Right" :: string,
+}
+
+local ActiveUIElements = {} :: { [string]: { Instance } }
+
+local function LoadConfigData()
+    pcall(function()
+        if type(readfile) == "function" then
+            local content = readfile(STORAGE_FILE)
+            if content and #content > 0 then
+                local decoded = HttpService:JSONDecode(content)
+                if decoded and type(decoded) == "table" then
+                    if decoded.SavedScripts then
+                        for name, data in pairs(decoded.SavedScripts) do
+                            if type(data) == "table" and data.Code then
+                                SystemConfig.SavedScripts[name] = { Code = data.Code }
+                            end
+                        end
+                    end
+                    if type(decoded.HiddenScripts) == "table" then
+                        for name, data in pairs(decoded.HiddenScripts) do
+                            if type(name) == "string" and type(data) == "table" and type(data.Code) == "string" then
+                                SystemConfig.HiddenScripts[name] = { Code = data.Code }
+                            end
+                        end
+                    end
+                    if type(decoded.RecentlyDeletedScripts) == "table" then
+                        for name, data in pairs(decoded.RecentlyDeletedScripts) do
+                            if type(name) == "string" and type(data) == "table" and type(data.Code) == "string" then
+                                local deletedAt = tonumber(data.DeletedAt) or os.time()
+                                if os.time() - deletedAt < 24 * 60 * 60 then
+                                    SystemConfig.RecentlyDeletedScripts[name] = {
+                                        Code = data.Code,
+                                        DeletedAt = deletedAt,
+                                    }
+                                end
+                            end
+                        end
+                    end
+                    if decoded.LuaAutoLoadScripts then
+                        for name, enabled in pairs(decoded.LuaAutoLoadScripts) do
+                            if type(enabled) == "boolean" then
+                                SystemConfig.LuaAutoLoadScripts[name] = enabled
+                            end
+                        end
+                    end
+                    if type(decoded.ScriptColors) == "table" then
+                        for name, col in pairs(decoded.ScriptColors) do
+                            if type(name) == "string" and type(col) == "string" then
+                                SystemConfig.ScriptColors[name] = col
+                            end
+                        end
+                    end
+                    if type(decoded.PinnedScripts) == "table" then
+                        for name, pinned in pairs(decoded.PinnedScripts) do
+                            if type(name) == "string" and pinned == true then
+                                SystemConfig.PinnedScripts[name] = true
+                            end
+                        end
+                    end
+                    if type(decoded.CustomName) == "string" and #decoded.CustomName > 0 then
+                        SystemConfig.CustomName = decoded.CustomName
+                    end
+                    if type(decoded.ShineEnabled) == "boolean" then
+                        SystemConfig.ShineEnabled = decoded.ShineEnabled
+                    end
+                    if type(decoded.CrosshairText) == "string" then
+                        SystemConfig.CrosshairText = decoded.CrosshairText
+                    end
+                    if type(decoded.WaveTextEnabled) == "boolean" then
+                        SystemConfig.WaveTextEnabled = decoded.WaveTextEnabled
+                    end
+                    if type(decoded.WaveSpeed) == "number" then
+                        SystemConfig.WaveSpeed = math.clamp(math.floor(decoded.WaveSpeed + 0.5), 1, 20)
+                    end
+                    if type(decoded.CrosshairEnabled) == "boolean" then
+                        SystemConfig.CrosshairEnabled = decoded.CrosshairEnabled
+                    end
+                    if type(decoded.CrosshairGlowEnabled) == "boolean" then
+                        SystemConfig.CrosshairGlowEnabled = decoded.CrosshairGlowEnabled
+                    end
+                    if type(decoded.CrosshairTextGlowEnabled) == "boolean" then
+                        SystemConfig.CrosshairTextGlowEnabled = decoded.CrosshairTextGlowEnabled
+                    end
+                    if type(decoded.CrosshairTextEnabled) == "boolean" then
+                        SystemConfig.CrosshairTextEnabled = decoded.CrosshairTextEnabled
+                    end
+                    if type(decoded.CrosshairStickEnabled) == "boolean" then
+                        SystemConfig.CrosshairStickEnabled = decoded.CrosshairStickEnabled
+                    end
+                    if type(decoded.StickSmoothing) == "number" then
+                        SystemConfig.StickSmoothing = decoded.StickSmoothing
+                    end
+                    if type(decoded.StickFOV) == "number" then
+                        SystemConfig.StickFOV = decoded.StickFOV
+                    end
+                    if type(decoded.StickTeamCheck) == "boolean" then
+                        SystemConfig.StickTeamCheck = decoded.StickTeamCheck
+                    end
+                    if type(decoded.SavedUIPosition) == "table" and decoded.SavedUIPosition.XScale then
+                        SystemConfig.SavedUIPosition = decoded.SavedUIPosition
+                    end
+                    if type(decoded.CrosshairSpinSpeed) == "number" then
+                        SystemConfig.CrosshairSpinSpeed = math.clamp(decoded.CrosshairSpinSpeed, -2000, 2000)
+                    end
+                    if type(decoded.CrosshairPulseSpeed) == "number" then
+                        SystemConfig.CrosshairPulseSpeed = math.clamp(decoded.CrosshairPulseSpeed, 0, 50)
+                    end
+                    if type(decoded.CrosshairOutlineEnabled) == "boolean" then
+                        SystemConfig.CrosshairOutlineEnabled = decoded.CrosshairOutlineEnabled
+                    end
+                    if type(decoded.CrosshairTextOutlineEnabled) == "boolean" then
+                        SystemConfig.CrosshairTextOutlineEnabled = decoded.CrosshairTextOutlineEnabled
+                    end
+                    if decoded.CrosshairMode == "Default" or decoded.CrosshairMode == "Yokai" then
+                        SystemConfig.CrosshairMode = decoded.CrosshairMode
+                    end
+                    if type(decoded.HitSoundEnabled) == "boolean" then
+                        SystemConfig.HitSoundEnabled = decoded.HitSoundEnabled
+                    end
+                    if type(decoded.KillSoundEnabled) == "boolean" then
+                        SystemConfig.KillSoundEnabled = decoded.KillSoundEnabled
+                    end
+                    if type(decoded.KillSoundId) == "string" then
+                        SystemConfig.KillSoundId = decoded.KillSoundId
+                    end
+                    if type(decoded.SavedKillSounds) == "table" then
+                        SystemConfig.SavedKillSounds = decoded.SavedKillSounds
+                    end
+                    if type(decoded.SavedMusic) == "table" then
+                        for songName, songId in pairs(decoded.SavedMusic) do
+                            if type(songName) == "string" and type(songId) == "string" and songId:match("^%d+$") then
+                                SystemConfig.SavedMusic[songName] = songId
+                            end
+                        end
+                    end
+                    if type(decoded.MusicAutoPlay) == "table" then
+                        for songName, enabled in pairs(decoded.MusicAutoPlay) do
+                            if type(songName) == "string" and enabled == true then
+                                SystemConfig.MusicAutoPlay[songName] = true
+                            end
+                        end
+                    end
+                    if type(decoded.CrosshairColorMode) == "string" then
+                        SystemConfig.CrosshairColorMode = decoded.CrosshairColorMode
+                    end
+                    if type(decoded.LineThickness) == "number" then
+                        SystemConfig.LineThickness = decoded.LineThickness
+                    end
+                    if type(decoded.WordThickness) == "number" then
+                        SystemConfig.WordThickness = decoded.WordThickness
+                    end
+                    if type(decoded.UEThemeEnabled) == "boolean" then
+                        SystemConfig.UEThemeEnabled = decoded.UEThemeEnabled
+                    end
+                    if type(decoded.RainbowLoaderEnabled) == "boolean" then
+                        SystemConfig.RainbowLoaderEnabled = decoded.RainbowLoaderEnabled
+                    end
+                    if type(decoded.LoadNotificationName) == "string" and #decoded.LoadNotificationName > 0 then
+                        SystemConfig.LoadNotificationName = decoded.LoadNotificationName
+                    end
+                    if type(decoded.NotificationsEnabled) == "boolean" then
+                        SystemConfig.NotificationsEnabled = decoded.NotificationsEnabled
+                    end
+                    if decoded.NotificationSide == "Left" or decoded.NotificationSide == "Right" then
+                        SystemConfig.NotificationSide = decoded.NotificationSide
+                    end
+                end
+            end
+        end
+    end)
+end
+
+local function SaveConfigData()
+    pcall(function()
+        if type(writefile) == "function" then
+            writefile(STORAGE_FILE, HttpService:JSONEncode(SystemConfig))
+        end
+    end)
+end
+
+LoadConfigData()
+SaveConfigData()
+
+-- ================= YOKAI PRESET =================
+local YOKAI_PRESET = {
+    SpinSpeed  = 420,
+    PulseSpeed = 14,
+}
+
+local function GetEffectiveCrosshairParams()
+    return SystemConfig.CrosshairSpinSpeed, SystemConfig.CrosshairPulseSpeed
+end
+-- =================================================
+
+----------------------------------------------------------------
+-- SIMPLE TOAST
+----------------------------------------------------------------
+local ToastGui = Instance.new("ScreenGui")
+ToastGui.Name = "AcidToasts"
+ToastGui.ResetOnSpawn = false
+ToastGui.IgnoreGuiInset = true
+ToastGui.DisplayOrder = 2147483646
+ToastGui.Parent = playerGui
+
+local function Notify(text: string, duration: number?)
+    if SystemConfig.NotificationsEnabled == false then return end
+    duration = duration or 2.4
+
+    local toast = Instance.new("Frame")
+    toast.Size = UDim2.new(0, 260, 0, 34)
+    if SystemConfig.NotificationSide == "Left" then
+        toast.Position = UDim2.new(0, 15, 0, 70)
+    else
+        toast.Position = UDim2.new(1, -275, 0, 70)
+    end
+    toast.BackgroundColor3 = Color3.fromRGB(16, 16, 16)
+    toast.BackgroundTransparency = 0.12
+    toast.BorderSizePixel = 0
+    toast.Parent = ToastGui
+
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, 6)
+    corner.Parent = toast
+
+    local stroke = Instance.new("UIStroke")
+    stroke.Color = Color3.fromRGB(75, 75, 75)
+    stroke.Thickness = 1
+    stroke.Parent = toast
+
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.new(1, -14, 1, 0)
+    label.Position = UDim2.fromOffset(7, 0)
+    label.BackgroundTransparency = 1
+    label.Text = text
+    label.TextColor3 = Color3.fromRGB(235, 235, 235)
+    label.Font = Enum.Font.Gotham
+    label.TextSize = 13
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    label.TextTruncate = Enum.TextTruncate.AtEnd
+    label.Parent = toast
+
+    toast.BackgroundTransparency = 1
+    label.TextTransparency = 1
+    stroke.Transparency = 1
+
+    task.spawn(function()
+        for i = 1, 7 do
+            local a = i / 7
+            toast.BackgroundTransparency = 1 - a * 0.88
+            label.TextTransparency = 1 - a
+            stroke.Transparency = 1 - a * 0.7
+            task.wait(0.015)
+        end
+        task.wait(duration)
+        for i = 1, 7 do
+            local a = i / 7
+            toast.BackgroundTransparency = 0.12 + a * 0.88
+            label.TextTransparency = a
+            stroke.Transparency = 0.3 + a * 0.7
+            task.wait(0.015)
+        end
+        toast:Destroy()
+    end)
+end
+
+pcall(function()
+    local old = playerGui:FindFirstChild("AcidOntopUI")
+    if old then old:Destroy() end
+end)
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "AcidOntopUI"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = true
+gui.DisplayOrder = 2147483647
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.Parent = playerGui
+
+RunService.RenderStepped:Connect(function()
+    if gui.DisplayOrder ~= 2147483647 then
+        gui.DisplayOrder = 2147483647
+    end
+end)
+
+local RootFrame = Instance.new("Frame")
+RootFrame.Name = "MasterRoot"
+RootFrame.Size = UDim2.fromOffset(320, 30)
+RootFrame.AnchorPoint = Vector2.new(0.5, 0)
+local RootScale = Instance.new("UIScale")
+RootScale.Name = "MenuScale"
+RootScale.Scale = 0.85
+RootScale.Parent = RootFrame
+
+if type(SystemConfig.SavedUIPosition) == "table"
+    and type(SystemConfig.SavedUIPosition.XScale) == "number"
+    and type(SystemConfig.SavedUIPosition.XOffset) == "number"
+    and type(SystemConfig.SavedUIPosition.YScale) == "number"
+    and type(SystemConfig.SavedUIPosition.YOffset) == "number" then
+
+    RootFrame.Position = UDim2.new(
+        SystemConfig.SavedUIPosition.XScale,
+        SystemConfig.SavedUIPosition.XOffset,
+        SystemConfig.SavedUIPosition.YScale,
+        SystemConfig.SavedUIPosition.YOffset
+    )
+else
+    RootFrame.Position = UDim2.new(0.5, 0, 0.1, 0)
+end
+RootFrame.BackgroundTransparency = 1
+RootFrame.ZIndex = 1000
+RootFrame.Parent = gui
+
+local bar = Instance.new("TextButton")
+bar.Name = "StatsBar"
+bar.Size = UDim2.new(1, 0, 0, 30)
+bar.BackgroundColor3 = Color3.fromRGB(13, 17, 19)
+bar.BackgroundTransparency = 0.22
+bar.BorderSizePixel = 0
+bar.Text = ""
+bar.AutoButtonColor = false
+bar.Active = true
+bar.ZIndex = 1001
+bar.Parent = RootFrame
+
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 5)
+corner.Parent = bar
+
+-- ================= GREY TOP LINE WITH SHINE =================
+local accentHolder = Instance.new("Frame")
+accentHolder.Name = "AccentBarHolder"
+accentHolder.Size = UDim2.new(1, 0, 0, 3)
+accentHolder.BackgroundColor3 = Color3.fromRGB(145, 145, 145)
+accentHolder.BorderSizePixel = 0
+accentHolder.ClipsDescendants = true
+accentHolder.ZIndex = 1002
+accentHolder.Parent = bar
+
+local accentCorner = Instance.new("UICorner")
+accentCorner.CornerRadius = UDim.new(0, 2)
+accentCorner.Parent = accentHolder
+
+local shine = Instance.new("Frame")
+shine.Name = "Shine"
+shine.Size = UDim2.new(0, 40, 1, 0)
+shine.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+shine.BackgroundTransparency = 0.3
+shine.BorderSizePixel = 0
+shine.ZIndex = 1004
+shine.Parent = accentHolder
+
+local shineGradient = Instance.new("UIGradient")
+shineGradient.Transparency = NumberSequence.new({
+    NumberSequenceKeypoint.new(0, 1),
+    NumberSequenceKeypoint.new(0.5, 0.1),
+    NumberSequenceKeypoint.new(1, 1),
+})
+shineGradient.Parent = shine
+
+local shinePos = 0
+RunService.RenderStepped:Connect(function(dt)
+    if not SystemConfig.ShineEnabled then
+        shine.Visible = false
+        return
+    end
+    shine.Visible = true
+    shinePos = shinePos + dt * 0.6
+    if shinePos > 1.3 then shinePos = -0.3 end
+    shine.Position = UDim2.new(shinePos, 0, 0, 0)
+end)
+-- =================================================================
+
+local label = Instance.new("TextLabel")
+label.Size = UDim2.new(1, -10, 1, -3)
+label.Position = UDim2.fromOffset(5, 2)
+label.BackgroundTransparency = 1
+label.TextColor3 = Color3.fromRGB(235, 235, 235)
+label.TextSize = 14
+label.Font = Enum.Font.Code
+label.RichText = true
+label.Text = string.format('<font color="#d0d0d0">%s</font> | Loading...', SystemConfig.CustomName)
+label.ZIndex = 1005
+label.Parent = bar
+
+local MainFrame = Instance.new("Frame")
+MainFrame.Size = UDim2.new(1, 0, 0, 318)
+MainFrame.Position = UDim2.fromOffset(0, 34)
+MainFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+MainFrame.BackgroundTransparency = 0.08
+MainFrame.Visible = false
+MainFrame.ZIndex = 1001
+MainFrame.Parent = RootFrame
+
+local FrameStroke = Instance.new("UIStroke")
+FrameStroke.Parent = MainFrame
+FrameStroke.Color = Color3.fromRGB(88, 88, 88)
+FrameStroke.Thickness = 1
+
+local MainCorner = Instance.new("UICorner")
+MainCorner.CornerRadius = UDim.new(0, 9)
+MainCorner.Parent = MainFrame
+
+-- Nav Button
+local NavBtn = Instance.new("TextButton")
+NavBtn.Size = UDim2.new(0.9, 0, 0, 25)
+NavBtn.Position = UDim2.new(0.05, 0, 1, -30)
+NavBtn.BackgroundColor3 = Color3.fromRGB(42, 42, 42)
+NavBtn.TextColor3 = Color3.fromRGB(225, 225, 225)
+NavBtn.Text = "SETTINGS  →"
+NavBtn.Font = Enum.Font.GothamBold
+NavBtn.TextSize = 10
+NavBtn.ZIndex = 1003
+NavBtn.Parent = MainFrame
+
+local NavCorner = Instance.new("UICorner")
+NavCorner.CornerRadius = UDim.new(0, 4)
+NavCorner.Parent = NavBtn
+
+-- ================= PAGE 1 (SCRIPTS) =================
+local Page1Frame = Instance.new("Frame")
+Page1Frame.Size = UDim2.new(1, -18, 1, -58)
+Page1Frame.Position = UDim2.fromOffset(9, 9)
+Page1Frame.BackgroundTransparency = 1
+Page1Frame.Visible = true
+Page1Frame.ZIndex = 1002
+Page1Frame.Parent = MainFrame
+
+local MainLayout = Instance.new("UIListLayout")
+MainLayout.Parent = Page1Frame
+MainLayout.SortOrder = Enum.SortOrder.LayoutOrder
+MainLayout.Padding = UDim.new(0, 4)
+
+local SearchBox = Instance.new("TextBox")
+SearchBox.Size = UDim2.new(1, 0, 0, 26)
+SearchBox.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+SearchBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+SearchBox.PlaceholderText = "Search scripts..."
+SearchBox.Text = ""
+SearchBox.Font = Enum.Font.Gotham
+SearchBox.TextSize = 11
+SearchBox.ClearTextOnFocus = false
+SearchBox.ZIndex = 1003
+SearchBox.LayoutOrder = 0
+SearchBox.Parent = Page1Frame
+Instance.new("UICorner", SearchBox).CornerRadius = UDim.new(0, 4)
+
+local NameInput = Instance.new("TextBox")
+NameInput.Size = UDim2.new(1, 0, 0, 26)
+NameInput.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+NameInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+NameInput.PlaceholderText = "Enter Script Name..."
+NameInput.Text = ""
+NameInput.Font = Enum.Font.Gotham
+NameInput.TextSize = 11
+NameInput.ZIndex = 1003
+NameInput.LayoutOrder = 1
+NameInput.Parent = Page1Frame
+Instance.new("UICorner", NameInput).CornerRadius = UDim.new(0, 4)
+
+local CodeInput = Instance.new("TextBox")
+CodeInput.Size = UDim2.new(1, 0, 0, 48)
+CodeInput.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+CodeInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+CodeInput.PlaceholderText = "Paste script here..."
+CodeInput.Text = ""
+CodeInput.Font = Enum.Font.Code
+CodeInput.TextSize = 10
+CodeInput.ClearTextOnFocus = false
+CodeInput.MultiLine = true
+CodeInput.ZIndex = 1003
+CodeInput.LayoutOrder = 2
+CodeInput.Parent = Page1Frame
+Instance.new("UICorner", CodeInput).CornerRadius = UDim.new(0, 4)
+
+local SaveBtn = Instance.new("TextButton")
+SaveBtn.Size = UDim2.new(1, 0, 0, 26)
+SaveBtn.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+SaveBtn.TextColor3 = Color3.fromRGB(220, 220, 220)
+SaveBtn.Text = "SAVE TO INVENTORY"
+SaveBtn.Font = Enum.Font.GothamBold
+SaveBtn.TextSize = 11
+SaveBtn.ZIndex = 1003
+SaveBtn.LayoutOrder = 3
+SaveBtn.Parent = Page1Frame
+Instance.new("UICorner", SaveBtn).CornerRadius = UDim.new(0, 4)
+
+local ScrollList = Instance.new("ScrollingFrame")
+ScrollList.Size = UDim2.new(1, 0, 1, -170)
+ScrollList.BackgroundColor3 = Color3.fromRGB(17, 22, 23)
+ScrollList.CanvasSize = UDim2.new(0, 0, 0, 0)
+ScrollList.AutomaticCanvasSize = Enum.AutomaticSize.Y
+ScrollList.Active = true
+ScrollList.ScrollingEnabled = true
+ScrollList.ScrollingDirection = Enum.ScrollingDirection.Y
+ScrollList.ScrollBarThickness = 5
+ScrollList.ZIndex = 1003
+ScrollList.LayoutOrder = 5
+ScrollList.Parent = Page1Frame
+Instance.new("UICorner", ScrollList).CornerRadius = UDim.new(0, 4)
+
+local GridListLayout = Instance.new("UIListLayout")
+GridListLayout.Parent = ScrollList
+GridListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+GridListLayout.Padding = UDim.new(0, 4)
+GridListLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+
+-- View state
+local CurrentView = "scripts" -- "scripts" | "hidden" | "deleted"
+local ShowingHiddenScripts = false
+
+local ViewHeaderBtn = Instance.new("TextButton")
+ViewHeaderBtn.Size = UDim2.new(1, 0, 0, 26)
+ViewHeaderBtn.BackgroundColor3 = Color3.fromRGB(43, 43, 43)
+ViewHeaderBtn.TextColor3 = Color3.fromRGB(225, 225, 225)
+ViewHeaderBtn.Text = "← BACK TO SCRIPTS"
+ViewHeaderBtn.Font = Enum.Font.GothamBold
+ViewHeaderBtn.TextSize = 11
+ViewHeaderBtn.ZIndex = 1003
+ViewHeaderBtn.LayoutOrder = 4
+ViewHeaderBtn.Visible = false
+ViewHeaderBtn.Parent = Page1Frame
+Instance.new("UICorner", ViewHeaderBtn).CornerRadius = UDim.new(0, 4)
+
+-- ================= SCRIPT DETAIL PAGE =================
+local ScriptDetailFrame = Instance.new("Frame")
+ScriptDetailFrame.Name = "ScriptDetailPage"
+ScriptDetailFrame.Size = UDim2.new(1, -18, 1, -58)
+ScriptDetailFrame.Position = UDim2.fromOffset(9, 9)
+ScriptDetailFrame.BackgroundTransparency = 1
+ScriptDetailFrame.Visible = false
+ScriptDetailFrame.ZIndex = 1002
+ScriptDetailFrame.Parent = MainFrame
+
+local DetailLayout = Instance.new("UIListLayout")
+DetailLayout.Parent = ScriptDetailFrame
+DetailLayout.SortOrder = Enum.SortOrder.LayoutOrder
+DetailLayout.Padding = UDim.new(0, 5)
+
+local DetailTitle = Instance.new("TextLabel")
+DetailTitle.Size = UDim2.new(1, 0, 0, 22)
+DetailTitle.BackgroundTransparency = 1
+DetailTitle.Text = "SCRIPT DETAILS"
+DetailTitle.TextColor3 = Color3.fromRGB(220, 220, 220)
+DetailTitle.Font = Enum.Font.GothamBold
+DetailTitle.TextSize = 12
+DetailTitle.TextXAlignment = Enum.TextXAlignment.Left
+DetailTitle.ZIndex = 1003
+DetailTitle.LayoutOrder = 1
+DetailTitle.Parent = ScriptDetailFrame
+
+local DetailNameLabel = Instance.new("TextLabel")
+DetailNameLabel.Size = UDim2.new(1, 0, 0, 18)
+DetailNameLabel.BackgroundTransparency = 1
+DetailNameLabel.Text = "Name: —"
+DetailNameLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
+DetailNameLabel.Font = Enum.Font.Gotham
+DetailNameLabel.TextSize = 11
+DetailNameLabel.TextXAlignment = Enum.TextXAlignment.Left
+DetailNameLabel.TextTruncate = Enum.TextTruncate.AtEnd
+DetailNameLabel.ZIndex = 1003
+DetailNameLabel.LayoutOrder = 2
+DetailNameLabel.Parent = ScriptDetailFrame
+
+-- Scrollable script info / loadstring area
+local DetailCodeScroll = Instance.new("ScrollingFrame")
+DetailCodeScroll.Name = "DetailCodeScroll"
+DetailCodeScroll.Size = UDim2.new(1, 0, 0, 115)
+DetailCodeScroll.BackgroundColor3 = Color3.fromRGB(28, 28, 28)
+DetailCodeScroll.BackgroundTransparency = 0
+DetailCodeScroll.BorderSizePixel = 0
+DetailCodeScroll.ScrollBarThickness = 5
+DetailCodeScroll.ScrollingDirection = Enum.ScrollingDirection.Y
+DetailCodeScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+DetailCodeScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+DetailCodeScroll.ZIndex = 1003
+DetailCodeScroll.LayoutOrder = 3
+DetailCodeScroll.Parent = ScriptDetailFrame
+Instance.new("UICorner", DetailCodeScroll).CornerRadius = UDim.new(0, 4)
+
+local DetailCodeBox = Instance.new("TextBox")
+DetailCodeBox.Name = "DetailCodeBox"
+DetailCodeBox.Size = UDim2.new(1, -8, 0, 0)
+DetailCodeBox.Position = UDim2.fromOffset(4, 4)
+DetailCodeBox.AutomaticSize = Enum.AutomaticSize.Y
+DetailCodeBox.BackgroundTransparency = 1
+DetailCodeBox.TextColor3 = Color3.fromRGB(230, 230, 230)
+DetailCodeBox.PlaceholderText = "Loadstring / script code..."
+DetailCodeBox.Text = ""
+DetailCodeBox.Font = Enum.Font.Code
+DetailCodeBox.TextSize = 10
+DetailCodeBox.ClearTextOnFocus = false
+DetailCodeBox.MultiLine = true
+DetailCodeBox.TextWrapped = true
+DetailCodeBox.TextXAlignment = Enum.TextXAlignment.Left
+DetailCodeBox.TextYAlignment = Enum.TextYAlignment.Top
+DetailCodeBox.ZIndex = 1004
+DetailCodeBox.Parent = DetailCodeScroll
+
+local DetailScroll = Instance.new("ScrollingFrame")
+DetailScroll.Size = UDim2.new(1, 0, 1, -165)
+DetailScroll.BackgroundTransparency = 1
+DetailScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+DetailScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+DetailScroll.ScrollBarThickness = 4
+DetailScroll.ZIndex = 1003
+DetailScroll.LayoutOrder = 4
+DetailScroll.Parent = ScriptDetailFrame
+
+local DetailBtnLayout = Instance.new("UIListLayout")
+DetailBtnLayout.Parent = DetailScroll
+DetailBtnLayout.SortOrder = Enum.SortOrder.LayoutOrder
+DetailBtnLayout.Padding = UDim.new(0, 4)
+
+local function makeDetailBtn(text: string, order: number, bg: Color3?): TextButton
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, 0, 0, 28)
+    btn.BackgroundColor3 = bg or Color3.fromRGB(45, 45, 45)
+    btn.TextColor3 = Color3.fromRGB(230, 230, 230)
+    btn.Text = text
+    btn.Font = Enum.Font.GothamBold
+    btn.TextSize = 12
+    btn.ZIndex = 1004
+    btn.LayoutOrder = order
+    btn.Parent = DetailScroll
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 4)
+    return btn
+end
+
+local DetailExecuteBtn = makeDetailBtn("EXECUTE SCRIPT", 1, Color3.fromRGB(50, 70, 50))
+local DetailPinBtn = makeDetailBtn("📌 PIN: OFF", 2)
+local DetailHideBtn = makeDetailBtn("HIDE SCRIPT", 3, Color3.fromRGB(55, 52, 38))
+local DetailDeleteBtn = makeDetailBtn("DELETE → RECENTLY DELETED", 4, Color3.fromRGB(70, 40, 40))
+local DetailRestoreBtn = makeDetailBtn("RESTORE TO SCRIPTS", 5, Color3.fromRGB(45, 60, 70))
+local DetailPermDeleteBtn = makeDetailBtn("DELETE PERMANENTLY", 6, Color3.fromRGB(90, 30, 30))
+local DetailBackBtn = makeDetailBtn("← BACK", 20, Color3.fromRGB(40, 40, 40))
+
+-- Current detail context
+local DetailContext = {
+    Name = "",
+    Code = "",
+    Source = "scripts", -- "scripts" | "hidden" | "deleted"
+}
+
+-- ================= PAGE 2 (SETTINGS) =================
+local Page2Frame = Instance.new("ScrollingFrame")
+Page2Frame.Size = UDim2.new(1, -18, 1, -58)
+Page2Frame.Position = UDim2.fromOffset(9, 9)
+Page2Frame.BackgroundTransparency = 1
+Page2Frame.Visible = false
+Page2Frame.ZIndex = 1002
+Page2Frame.ScrollBarThickness = 4
+Page2Frame.CanvasSize = UDim2.new(0, 0, 0, 0)
+Page2Frame.AutomaticCanvasSize = Enum.AutomaticSize.Y
+Page2Frame.Active = true
+Page2Frame.ScrollingEnabled = true
+Page2Frame.ScrollingDirection = Enum.ScrollingDirection.Y
+Page2Frame.Parent = MainFrame
+
+-- ================= MUSIC PAGE =================
+local MusicPageFrame = Instance.new("ScrollingFrame")
+MusicPageFrame.Name = "MusicPage"
+MusicPageFrame.Size = UDim2.new(1, -18, 1, -58)
+MusicPageFrame.Position = UDim2.fromOffset(9, 9)
+MusicPageFrame.BackgroundTransparency = 1
+MusicPageFrame.Visible = false
+MusicPageFrame.ZIndex = 1002
+MusicPageFrame.ScrollBarThickness = 4
+MusicPageFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
+MusicPageFrame.AutomaticCanvasSize = Enum.AutomaticSize.Y
+MusicPageFrame.Active = true
+MusicPageFrame.ScrollingEnabled = true
+MusicPageFrame.ScrollingDirection = Enum.ScrollingDirection.Y
+MusicPageFrame.Parent = MainFrame
+
+local MusicPageLayout = Instance.new("UIListLayout")
+MusicPageLayout.Parent = MusicPageFrame
+MusicPageLayout.SortOrder = Enum.SortOrder.LayoutOrder
+MusicPageLayout.Padding = UDim.new(0, 7)
+
+local function makeMusicLabel(text, order)
+    local item = Instance.new("TextLabel")
+    item.Size = UDim2.new(1, 0, 0, 24)
+    item.BackgroundTransparency = 1
+    item.Text = text
+    item.TextColor3 = Color3.fromRGB(220, 220, 220)
+    item.Font = Enum.Font.GothamBold
+    item.TextSize = 12
+    item.TextXAlignment = Enum.TextXAlignment.Left
+    item.ZIndex = 1003
+    item.LayoutOrder = order
+    item.Parent = MusicPageFrame
+    return item
+end
+
+local function makeMusicInput(placeholder, order)
+    local item = Instance.new("TextBox")
+    item.Size = UDim2.new(1, 0, 0, 32)
+    item.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+    item.TextColor3 = Color3.fromRGB(255, 255, 255)
+    item.PlaceholderColor3 = Color3.fromRGB(150, 150, 150)
+    item.PlaceholderText = placeholder
+    item.Text = ""
+    item.ClearTextOnFocus = false
+    item.Font = Enum.Font.Code
+    item.TextSize = 12
+    item.ZIndex = 1003
+    item.LayoutOrder = order
+    item.Parent = MusicPageFrame
+    Instance.new("UICorner", item).CornerRadius = UDim.new(0, 4)
+    return item
+end
+
+local function makeMusicButton(text, order)
+    local item = Instance.new("TextButton")
+    item.Size = UDim2.new(1, 0, 0, 32)
+    item.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
+    item.TextColor3 = Color3.fromRGB(235, 235, 235)
+    item.Text = text
+    item.Font = Enum.Font.GothamBold
+    item.TextSize = 12
+    item.ZIndex = 1003
+    item.LayoutOrder = order
+    item.AutoButtonColor = true
+    item.Parent = MusicPageFrame
+    Instance.new("UICorner", item).CornerRadius = UDim.new(0, 4)
+    return item
+end
+
+local MusicSectionTitle = makeMusicLabel("MUSIC PLAYER  |  ROBLOX AUDIO", 1)
+local MusicNameInput = makeMusicInput("Song name...", 2)
+local RobloxMusicIdInput = makeMusicInput("Enter a Roblox audio asset ID...", 3)
+local RobloxMusicPlayBtn = makeMusicButton("PLAY", 4)
+local RobloxMusicSaveBtn = makeMusicButton("SAVE SONG", 5)
+local RobloxMusicToggleBtn = makeMusicButton("MUSIC: OFF", 6)
+local RobloxMusicStatus = makeMusicLabel("Enter a song name and Roblox audio ID.", 7)
+RobloxMusicStatus.Font = Enum.Font.Gotham
+RobloxMusicStatus.TextSize = 10
+RobloxMusicStatus.TextColor3 = Color3.fromRGB(165, 165, 165)
+local SavedMusicTitle = makeMusicLabel("SAVED SONGS", 8)
+
+local SavedMusicList = Instance.new("Frame")
+SavedMusicList.Name = "SavedMusicList"
+SavedMusicList.Size = UDim2.new(1, 0, 0, 0)
+SavedMusicList.BackgroundTransparency = 1
+SavedMusicList.AutomaticSize = Enum.AutomaticSize.Y
+SavedMusicList.LayoutOrder = 9
+SavedMusicList.ZIndex = 1003
+SavedMusicList.Parent = MusicPageFrame
+local SavedMusicLayout = Instance.new("UIListLayout")
+SavedMusicLayout.SortOrder = Enum.SortOrder.LayoutOrder
+SavedMusicLayout.Padding = UDim.new(0, 4)
+SavedMusicLayout.Parent = SavedMusicList
+
+local MusicSound = SoundService:FindFirstChild("AcidLoaderMusic")
+if not MusicSound or not MusicSound:IsA("Sound") then
+    MusicSound = Instance.new("Sound")
+    MusicSound.Name = "AcidLoaderMusic"
+    MusicSound.Volume = 0.5
+    MusicSound.Looped = true
+    MusicSound.Parent = SoundService
+end
+local MusicEnabled = false
+local CurrentMusicName = nil
+
+local function PlaySavedMusic(songName: string, assetId: string)
+    if not assetId:match("^%d+$") then
+        RobloxMusicStatus.Text = "This saved song has an invalid audio ID."
+        return
+    end
+    MusicSound:Stop()
+    MusicSound.SoundId = "rbxassetid://" .. assetId
+    MusicSound.TimePosition = 0
+    MusicSound.Volume = 0.5
+    local ok, err = pcall(function() MusicSound:Play() end)
+    if ok then
+        MusicEnabled = true
+        CurrentMusicName = songName
+        RobloxMusicToggleBtn.Text = "MUSIC: ON"
+        RobloxMusicStatus.Text = "Playing: " .. songName
+    else
+        MusicEnabled = false
+        RobloxMusicToggleBtn.Text = "MUSIC: OFF"
+        RobloxMusicStatus.Text = "Couldn't play this audio. Check its permissions."
+        warn("[ACID MUSIC] " .. tostring(err))
+    end
+end
+
+local function RebuildSavedMusic()
+    for _, child in ipairs(SavedMusicList:GetChildren()) do
+        if child:IsA("Frame") then child:Destroy() end
+    end
+    local names = {}
+    for songName in pairs(SystemConfig.SavedMusic or {}) do table.insert(names, songName) end
+    table.sort(names, function(a, b) return string.lower(a) < string.lower(b) end)
+
+    for index, songName in ipairs(names) do
+        local assetId = SystemConfig.SavedMusic[songName]
+        local row = Instance.new("Frame")
+        row.Name = "MusicEntry_" .. songName
+        row.Size = UDim2.new(1, 0, 0, 28)
+        row.BackgroundTransparency = 1
+        row.LayoutOrder = index
+        row.ZIndex = 1004
+        row.Parent = SavedMusicList
+
+        local toggle = Instance.new("TextButton")
+        toggle.Name = "ToggleSong"
+        toggle.Size = UDim2.new(0.52, -3, 1, 0)
+        toggle.Position = UDim2.new(0, 0, 0, 0)
+        toggle.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
+        toggle.TextColor3 = Color3.fromRGB(225, 225, 225)
+        toggle.Text = songName
+        toggle.Font = Enum.Font.Gotham
+        toggle.TextSize = 11
+        toggle.TextTruncate = Enum.TextTruncate.AtEnd
+        toggle.ZIndex = 1005
+        toggle.Parent = row
+        Instance.new("UICorner", toggle).CornerRadius = UDim.new(0, 4)
+
+        local autoPlayEnabled = SystemConfig.MusicAutoPlay and SystemConfig.MusicAutoPlay[songName] == true
+        local autoPlay = Instance.new("TextButton")
+        autoPlay.Name = "AutoPlaySong"
+        autoPlay.Size = UDim2.new(0.12, -2, 1, 0)
+        autoPlay.Position = UDim2.new(0.52, 1, 0, 0)
+        autoPlay.BackgroundColor3 = autoPlayEnabled and Color3.fromRGB(75, 75, 75) or Color3.fromRGB(45, 45, 45)
+        autoPlay.TextColor3 = Color3.fromRGB(235, 235, 235)
+        autoPlay.Text = autoPlayEnabled and "A●" or "A"
+        autoPlay.Font = Enum.Font.GothamBold
+        autoPlay.TextSize = 11
+        autoPlay.ZIndex = 1005
+        autoPlay.Parent = row
+        Instance.new("UICorner", autoPlay).CornerRadius = UDim.new(0, 4)
+
+        local pencil = Instance.new("TextButton")
+        pencil.Name = "ViewMusicId"
+        pencil.Size = UDim2.new(0.16, -2, 1, 0)
+        pencil.Position = UDim2.new(0.64, 1, 0, 0)
+        pencil.BackgroundColor3 = Color3.fromRGB(52, 52, 52)
+        pencil.TextColor3 = Color3.fromRGB(235, 235, 235)
+        pencil.Text = "✏"
+        pencil.Font = Enum.Font.GothamBold
+        pencil.TextSize = 12
+        pencil.ZIndex = 1005
+        pencil.Parent = row
+        Instance.new("UICorner", pencil).CornerRadius = UDim.new(0, 4)
+
+        local remove = Instance.new("TextButton")
+        remove.Name = "DeleteMusic"
+        remove.Size = UDim2.new(0.16, -2, 1, 0)
+        remove.Position = UDim2.new(0.84, 1, 0, 0)
+        remove.BackgroundColor3 = Color3.fromRGB(54, 27, 27)
+        remove.TextColor3 = Color3.fromRGB(255, 130, 130)
+        remove.Text = "X"
+        remove.Font = Enum.Font.GothamBold
+        remove.TextSize = 11
+        remove.ZIndex = 1005
+        remove.Parent = row
+        Instance.new("UICorner", remove).CornerRadius = UDim.new(0, 4)
+
+        toggle.MouseButton1Click:Connect(function()
+            if MusicEnabled and CurrentMusicName == songName then
+                MusicEnabled = false
+                MusicSound:Pause()
+                RobloxMusicToggleBtn.Text = "MUSIC: OFF"
+                RobloxMusicStatus.Text = "Paused: " .. songName
+            else
+                PlaySavedMusic(songName, assetId)
+            end
+        end)
+        autoPlay.MouseButton1Click:Connect(function()
+            SystemConfig.MusicAutoPlay = SystemConfig.MusicAutoPlay or {}
+            local enable = not (SystemConfig.MusicAutoPlay[songName] == true)
+            for savedName in pairs(SystemConfig.MusicAutoPlay) do
+                SystemConfig.MusicAutoPlay[savedName] = nil
+            end
+            if enable then
+                SystemConfig.MusicAutoPlay[songName] = true
+                RobloxMusicStatus.Text = "Auto-play enabled: " .. songName
+            else
+                RobloxMusicStatus.Text = "Auto-play disabled: " .. songName
+            end
+            SaveConfigData()
+            RebuildSavedMusic()
+        end)
+        pencil.MouseButton1Click:Connect(function()
+            MusicNameInput.Text = songName
+            RobloxMusicIdInput.Text = assetId
+            RobloxMusicStatus.Text = "Audio ID loaded into the ID field."
+            RobloxMusicIdInput:CaptureFocus()
+            RobloxMusicIdInput.CursorPosition = #RobloxMusicIdInput.Text + 1
+        end)
+        remove.MouseButton1Click:Connect(function()
+            if CurrentMusicName == songName then
+                MusicSound:Stop()
+                MusicEnabled = false
+                CurrentMusicName = nil
+                RobloxMusicToggleBtn.Text = "MUSIC: OFF"
+            end
+            SystemConfig.SavedMusic[songName] = nil
+            if SystemConfig.MusicAutoPlay then
+                SystemConfig.MusicAutoPlay[songName] = nil
+            end
+            SaveConfigData()
+            RebuildSavedMusic()
+        end)
+    end
+end
+
+local function GetMusicInput()
+    local songName = MusicNameInput.Text:gsub("^%s+", ""):gsub("%s+$", "")
+    local id = RobloxMusicIdInput.Text:match("^%s*(%d+)%s*$")
+    if songName == "" then
+        RobloxMusicStatus.Text = "Enter a name for this song first."
+        MusicNameInput:CaptureFocus()
+        return nil, nil
+    end
+    if not id then
+        RobloxMusicStatus.Text = "Enter a numeric Roblox audio asset ID."
+        RobloxMusicIdInput:CaptureFocus()
+        return nil, nil
+    end
+    return songName, id
+end
+
+RobloxMusicPlayBtn.MouseButton1Click:Connect(function()
+    local songName, id = GetMusicInput()
+    if not songName then return end
+    PlaySavedMusic(songName, id)
+end)
+
+RobloxMusicSaveBtn.MouseButton1Click:Connect(function()
+    local songName, id = GetMusicInput()
+    if not songName then return end
+    SystemConfig.SavedMusic = SystemConfig.SavedMusic or {}
+    SystemConfig.SavedMusic[songName] = id
+    SaveConfigData()
+    RebuildSavedMusic()
+    RobloxMusicStatus.Text = "Saved song: " .. songName
+end)
+
+RobloxMusicToggleBtn.MouseButton1Click:Connect(function()
+    if MusicEnabled then
+        MusicEnabled = false
+        MusicSound:Pause()
+        RobloxMusicToggleBtn.Text = "MUSIC: OFF"
+        RobloxMusicStatus.Text = "Music paused."
+    else
+        if MusicSound.SoundId == "" then
+            RobloxMusicStatus.Text = "Choose a saved song or enter an ID and press PLAY first."
+            return
+        end
+        local ok = pcall(function() MusicSound:Resume() end)
+        if ok then
+            MusicEnabled = true
+            RobloxMusicToggleBtn.Text = "MUSIC: ON"
+            RobloxMusicStatus.Text = "Music resumed."
+        else
+            RobloxMusicStatus.Text = "Couldn't resume audio. Press a saved song button again."
+        end
+    end
+end)
+
+RebuildSavedMusic()
+
+task.defer(function()
+    task.wait(0.35)
+    for songName, enabled in pairs(SystemConfig.MusicAutoPlay or {}) do
+        if enabled == true then
+            local assetId = SystemConfig.SavedMusic and SystemConfig.SavedMusic[songName]
+            if type(assetId) == "string" and assetId:match("^%d+$") then
+                PlaySavedMusic(songName, assetId)
+            else
+                SystemConfig.MusicAutoPlay[songName] = nil
+                SaveConfigData()
+            end
+            break
+        end
+    end
+end)
+
+local Page2Layout = Instance.new("UIListLayout")
+Page2Layout.Parent = Page2Frame
+Page2Layout.SortOrder = Enum.SortOrder.LayoutOrder
+Page2Layout.Padding = UDim.new(0, 6)
+
+local SettingsTitle = Instance.new("TextLabel")
+SettingsTitle.Size = UDim2.new(1, 0, 0, 24)
+SettingsTitle.BackgroundTransparency = 1
+SettingsTitle.Text = "UI SETTINGS"
+SettingsTitle.TextColor3 = Color3.fromRGB(220, 220, 220)
+SettingsTitle.Font = Enum.Font.GothamBold
+SettingsTitle.TextSize = 12
+SettingsTitle.TextXAlignment = Enum.TextXAlignment.Left
+SettingsTitle.ZIndex = 1003
+SettingsTitle.LayoutOrder = 1
+SettingsTitle.Parent = Page2Frame
+
+local HiddenScriptsSettingBtn = Instance.new("TextButton")
+HiddenScriptsSettingBtn.Name = "HiddenScriptsSetting"
+HiddenScriptsSettingBtn.Size = UDim2.new(1, 0, 0, 30)
+HiddenScriptsSettingBtn.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
+HiddenScriptsSettingBtn.TextColor3 = Color3.fromRGB(225, 225, 225)
+HiddenScriptsSettingBtn.Text = "HIDDEN SCRIPTS (0)  →"
+HiddenScriptsSettingBtn.Font = Enum.Font.GothamBold
+HiddenScriptsSettingBtn.TextSize = 12
+HiddenScriptsSettingBtn.ZIndex = 1003
+HiddenScriptsSettingBtn.LayoutOrder = 2
+HiddenScriptsSettingBtn.Parent = Page2Frame
+Instance.new("UICorner", HiddenScriptsSettingBtn).CornerRadius = UDim.new(0, 4)
+
+local RecentlyDeletedBtn = Instance.new("TextButton")
+RecentlyDeletedBtn.Name = "RecentlyDeletedBtn"
+RecentlyDeletedBtn.Size = UDim2.new(1, 0, 0, 30)
+RecentlyDeletedBtn.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
+RecentlyDeletedBtn.TextColor3 = Color3.fromRGB(225, 225, 225)
+RecentlyDeletedBtn.Text = "RECENTLY DELETED (0)  →"
+RecentlyDeletedBtn.Font = Enum.Font.GothamBold
+RecentlyDeletedBtn.TextSize = 12
+RecentlyDeletedBtn.ZIndex = 1003
+RecentlyDeletedBtn.LayoutOrder = 3
+RecentlyDeletedBtn.Parent = Page2Frame
+Instance.new("UICorner", RecentlyDeletedBtn).CornerRadius = UDim.new(0, 4)
+
+local CustomNameInput = Instance.new("TextBox")
+CustomNameInput.Size = UDim2.new(1, 0, 0, 30)
+CustomNameInput.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+CustomNameInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+CustomNameInput.PlaceholderText = "Enter Custom UI Name..."
+CustomNameInput.Text = SystemConfig.CustomName
+CustomNameInput.Font = Enum.Font.Gotham
+CustomNameInput.TextSize = 12
+CustomNameInput.ZIndex = 1003
+CustomNameInput.LayoutOrder = 4
+CustomNameInput.Parent = Page2Frame
+Instance.new("UICorner", CustomNameInput).CornerRadius = UDim.new(0, 4)
+
+local ShineToggleBtn = Instance.new("TextButton")
+ShineToggleBtn.Size = UDim2.new(1, 0, 0, 30)
+ShineToggleBtn.BackgroundColor3 = SystemConfig.ShineEnabled and Color3.fromRGB(70, 70, 70) or Color3.fromRGB(45, 45, 45)
+ShineToggleBtn.TextColor3 = Color3.fromRGB(220, 220, 220)
+ShineToggleBtn.Text = "TOP BAR SHINE: " .. (SystemConfig.ShineEnabled and "ON" or "OFF")
+ShineToggleBtn.Font = Enum.Font.GothamBold
+ShineToggleBtn.TextSize = 14
+ShineToggleBtn.ZIndex = 1003
+ShineToggleBtn.LayoutOrder = 5
+ShineToggleBtn.Parent = Page2Frame
+Instance.new("UICorner", ShineToggleBtn).CornerRadius = UDim.new(0, 4)
+
+local SavePosBtn = Instance.new("TextButton")
+SavePosBtn.Size = UDim2.new(1, 0, 0, 30)
+SavePosBtn.BackgroundColor3 = Color3.fromRGB(48, 48, 48)
+SavePosBtn.TextColor3 = Color3.fromRGB(225, 225, 225)
+SavePosBtn.Text = "SAVE UI POSITION"
+SavePosBtn.Font = Enum.Font.GothamBold
+SavePosBtn.TextSize = 12
+SavePosBtn.ZIndex = 1003
+SavePosBtn.LayoutOrder = 6
+SavePosBtn.Parent = Page2Frame
+Instance.new("UICorner", SavePosBtn).CornerRadius = UDim.new(0, 4)
+
+local MusicPageOpenBtn = Instance.new("TextButton")
+MusicPageOpenBtn.Name = "OpenMusicPageButton"
+MusicPageOpenBtn.Size = UDim2.new(1, 0, 0, 32)
+MusicPageOpenBtn.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
+MusicPageOpenBtn.TextColor3 = Color3.fromRGB(235, 235, 235)
+MusicPageOpenBtn.Text = "MUSIC  →"
+MusicPageOpenBtn.Font = Enum.Font.GothamBold
+MusicPageOpenBtn.TextSize = 13
+MusicPageOpenBtn.ZIndex = 1003
+MusicPageOpenBtn.LayoutOrder = 7
+MusicPageOpenBtn.Parent = Page2Frame
+Instance.new("UICorner", MusicPageOpenBtn).CornerRadius = UDim.new(0, 4)
+
+MusicPageOpenBtn.MouseButton1Click:Connect(function()
+    Page1Frame.Visible = false
+    Page2Frame.Visible = false
+    MusicPageFrame.Visible = true
+    ScriptDetailFrame.Visible = false
+    NavBtn.Text = "←  SETTINGS"
+end)
+
+-- NOTIFICATION NAME
+local NotifNameLabel = Instance.new("TextLabel")
+NotifNameLabel.Size = UDim2.new(1, 0, 0, 22)
+NotifNameLabel.BackgroundTransparency = 1
+NotifNameLabel.Text = "LOAD NOTIFICATION NAME"
+NotifNameLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
+NotifNameLabel.Font = Enum.Font.GothamBold
+NotifNameLabel.TextSize = 11
+NotifNameLabel.TextXAlignment = Enum.TextXAlignment.Left
+NotifNameLabel.ZIndex = 1003
+NotifNameLabel.LayoutOrder = 8
+NotifNameLabel.Parent = Page2Frame
+
+local NotifNameInput = Instance.new("TextBox")
+NotifNameInput.Size = UDim2.new(1, 0, 0, 30)
+NotifNameInput.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+NotifNameInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+NotifNameInput.PlaceholderText = "Loaded Acid Loader"
+NotifNameInput.Text = SystemConfig.LoadNotificationName or "Loaded Acid Loader"
+NotifNameInput.Font = Enum.Font.Gotham
+NotifNameInput.TextSize = 12
+NotifNameInput.ZIndex = 1003
+NotifNameInput.LayoutOrder = 9
+NotifNameInput.Parent = Page2Frame
+Instance.new("UICorner", NotifNameInput).CornerRadius = UDim.new(0, 4)
+
+NotifNameInput.FocusLost:Connect(function()
+    local t = NotifNameInput.Text:gsub("^%s+", ""):gsub("%s+$", "")
+    if t ~= "" then
+        SystemConfig.LoadNotificationName = t
+        SaveConfigData()
+        Notify("Notification name updated")
+    end
+end)
+
+local NotificationsToggleBtn = Instance.new("TextButton")
+NotificationsToggleBtn.Size = UDim2.new(1, 0, 0, 30)
+NotificationsToggleBtn.BackgroundColor3 = SystemConfig.NotificationsEnabled and Color3.fromRGB(70, 70, 70) or Color3.fromRGB(45, 45, 45)
+NotificationsToggleBtn.TextColor3 = Color3.fromRGB(220, 220, 220)
+NotificationsToggleBtn.Text = "NOTIFICATIONS: " .. (SystemConfig.NotificationsEnabled and "ON" or "OFF")
+NotificationsToggleBtn.Font = Enum.Font.GothamBold
+NotificationsToggleBtn.TextSize = 14
+NotificationsToggleBtn.ZIndex = 1003
+NotificationsToggleBtn.LayoutOrder = 10
+NotificationsToggleBtn.Parent = Page2Frame
+Instance.new("UICorner", NotificationsToggleBtn).CornerRadius = UDim.new(0, 4)
+
+NotificationsToggleBtn.MouseButton1Click:Connect(function()
+    SystemConfig.NotificationsEnabled = not SystemConfig.NotificationsEnabled
+    NotificationsToggleBtn.BackgroundColor3 = SystemConfig.NotificationsEnabled and Color3.fromRGB(70, 70, 70) or Color3.fromRGB(45, 45, 45)
+    NotificationsToggleBtn.Text = "NOTIFICATIONS: " .. (SystemConfig.NotificationsEnabled and "ON" or "OFF")
+    SaveConfigData()
+    if SystemConfig.NotificationsEnabled then
+        Notify("Notifications on")
+    else
+        local was = SystemConfig.NotificationsEnabled
+        SystemConfig.NotificationsEnabled = true
+        Notify("Notifications off")
+        SystemConfig.NotificationsEnabled = was
+    end
+end)
+
+local NotificationSideBtn = Instance.new("TextButton")
+NotificationSideBtn.Size = UDim2.new(1, 0, 0, 30)
+NotificationSideBtn.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
+NotificationSideBtn.TextColor3 = Color3.fromRGB(220, 220, 220)
+NotificationSideBtn.Text = "NOTIFICATION SIDE: " .. (SystemConfig.NotificationSide or "Right")
+NotificationSideBtn.Font = Enum.Font.GothamBold
+NotificationSideBtn.TextSize = 13
+NotificationSideBtn.ZIndex = 1003
+NotificationSideBtn.LayoutOrder = 11
+NotificationSideBtn.Parent = Page2Frame
+Instance.new("UICorner", NotificationSideBtn).CornerRadius = UDim.new(0, 4)
+
+NotificationSideBtn.MouseButton1Click:Connect(function()
+    if SystemConfig.NotificationSide == "Right" then
+        SystemConfig.NotificationSide = "Left"
+    else
+        SystemConfig.NotificationSide = "Right"
+    end
+    NotificationSideBtn.Text = "NOTIFICATION SIDE: " .. SystemConfig.NotificationSide
+    SaveConfigData()
+    Notify("Notifications: " .. SystemConfig.NotificationSide)
+end)
+
+-- UNLOAD LOADER
+local UnloadLoaderBtn = Instance.new("TextButton")
+UnloadLoaderBtn.Size = UDim2.new(1, 0, 0, 32)
+UnloadLoaderBtn.BackgroundColor3 = Color3.fromRGB(55, 55, 55)
+UnloadLoaderBtn.TextColor3 = Color3.fromRGB(230, 230, 230)
+UnloadLoaderBtn.Text = "UNLOAD LOADER"
+UnloadLoaderBtn.Font = Enum.Font.GothamBold
+UnloadLoaderBtn.TextSize = 13
+UnloadLoaderBtn.ZIndex = 1003
+UnloadLoaderBtn.LayoutOrder = 12
+UnloadLoaderBtn.Parent = Page2Frame
+Instance.new("UICorner", UnloadLoaderBtn).CornerRadius = UDim.new(0, 5)
+
+local unloadArmed = false
+local unloadToken = 0
+UnloadLoaderBtn.MouseButton1Click:Connect(function()
+    if not unloadArmed then
+        unloadArmed = true
+        unloadToken += 1
+        local thisToken = unloadToken
+        UnloadLoaderBtn.Text = "CONFIRM?"
+        UnloadLoaderBtn.BackgroundColor3 = Color3.fromRGB(90, 50, 50)
+        task.delay(2.8, function()
+            if UnloadLoaderBtn.Parent and unloadArmed and unloadToken == thisToken then
+                unloadArmed = false
+                UnloadLoaderBtn.Text = "UNLOAD LOADER"
+                UnloadLoaderBtn.BackgroundColor3 = Color3.fromRGB(55, 55, 55)
+            end
+        end)
+        return
+    end
+
+    for name in pairs(ActiveUIElements) do
+        if ActiveUIElements[name] then
+            for _, inst in ipairs(ActiveUIElements[name]) do
+                pcall(function() if inst and inst.Parent then inst:Destroy() end end)
+            end
+        end
+    end
+    table.clear(ActiveUIElements)
+
+    pcall(function()
+        if gui and gui.Parent then gui:Destroy() end
+    end)
+    pcall(function()
+        if ToastGui and ToastGui.Parent then ToastGui:Destroy() end
+    end)
+    pcall(function()
+        local ch = playerGui:FindFirstChild("AcidCrosshairTop")
+        if ch then ch:Destroy() end
+    end)
+    pcall(function()
+        local cg = game:GetService("CoreGui")
+        local ch2 = cg:FindFirstChild("AcidCrosshairTop")
+        if ch2 then ch2:Destroy() end
+    end)
+end)
+
+-- CROSSHAIR CONTROLS (kept compact)
+local CrosshairTitle = Instance.new("TextLabel")
+CrosshairTitle.Size = UDim2.new(1, 0, 0, 24)
+CrosshairTitle.BackgroundTransparency = 1
+CrosshairTitle.Text = "CROSSHAIR SETTINGS"
+CrosshairTitle.TextColor3 = Color3.fromRGB(220, 220, 220)
+CrosshairTitle.Font = Enum.Font.GothamBold
+CrosshairTitle.TextSize = 12
+CrosshairTitle.TextXAlignment = Enum.TextXAlignment.Left
+CrosshairTitle.ZIndex = 1003
+CrosshairTitle.LayoutOrder = 13
+CrosshairTitle.Parent = Page2Frame
+
+local CrosshairTextInput = Instance.new("TextBox")
+CrosshairTextInput.Size = UDim2.new(1, 0, 0, 30)
+CrosshairTextInput.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+CrosshairTextInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+CrosshairTextInput.PlaceholderText = "Text under crosshair..."
+CrosshairTextInput.Text = SystemConfig.CrosshairText
+CrosshairTextInput.Font = Enum.Font.Gotham
+CrosshairTextInput.TextSize = 12
+CrosshairTextInput.ZIndex = 1003
+CrosshairTextInput.LayoutOrder = 14
+CrosshairTextInput.Parent = Page2Frame
+Instance.new("UICorner", CrosshairTextInput).CornerRadius = UDim.new(0, 4)
+
+local CrosshairToggleBtn = Instance.new("TextButton")
+CrosshairToggleBtn.Size = UDim2.new(1, 0, 0, 30)
+CrosshairToggleBtn.BackgroundColor3 = SystemConfig.CrosshairEnabled and Color3.fromRGB(70, 70, 70) or Color3.fromRGB(45, 45, 45)
+CrosshairToggleBtn.TextColor3 = Color3.fromRGB(220, 220, 220)
+CrosshairToggleBtn.Text = "CROSSHAIR: " .. (SystemConfig.CrosshairEnabled and "ON" or "OFF")
+CrosshairToggleBtn.Font = Enum.Font.GothamBold
+CrosshairToggleBtn.TextSize = 14
+CrosshairToggleBtn.ZIndex = 1003
+CrosshairToggleBtn.LayoutOrder = 15
+CrosshairToggleBtn.Parent = Page2Frame
+Instance.new("UICorner", CrosshairToggleBtn).CornerRadius = UDim.new(0, 4)
+
+local TextToggleBtn = Instance.new("TextButton")
+TextToggleBtn.Size = UDim2.new(1, 0, 0, 30)
+TextToggleBtn.BackgroundColor3 = SystemConfig.CrosshairTextEnabled and Color3.fromRGB(70, 70, 70) or Color3.fromRGB(45, 45, 45)
+TextToggleBtn.TextColor3 = Color3.fromRGB(220, 220, 220)
+TextToggleBtn.Text = "CROSSHAIR TEXT: " .. (SystemConfig.CrosshairTextEnabled and "ON" or "OFF")
+TextToggleBtn.Font = Enum.Font.GothamBold
+TextToggleBtn.TextSize = 14
+TextToggleBtn.ZIndex = 1003
+TextToggleBtn.LayoutOrder = 16
+TextToggleBtn.Parent = Page2Frame
+Instance.new("UICorner", TextToggleBtn).CornerRadius = UDim.new(0, 4)
+
+local StickToggleBtn = Instance.new("TextButton")
+StickToggleBtn.Size = UDim2.new(1, 0, 0, 30)
+StickToggleBtn.BackgroundColor3 = SystemConfig.CrosshairStickEnabled and Color3.fromRGB(70, 70, 70) or Color3.fromRGB(45, 45, 45)
+StickToggleBtn.TextColor3 = Color3.fromRGB(220, 220, 220)
+StickToggleBtn.Text = "CROSSHAIR STICK: " .. (SystemConfig.CrosshairStickEnabled and "ON" or "OFF")
+StickToggleBtn.Font = Enum.Font.GothamBold
+StickToggleBtn.TextSize = 14
+StickToggleBtn.ZIndex = 1003
+StickToggleBtn.LayoutOrder = 17
+StickToggleBtn.Parent = Page2Frame
+Instance.new("UICorner", StickToggleBtn).CornerRadius = UDim.new(0, 4)
+
+-- SOUND SETTINGS
+local SoundTitle = Instance.new("TextLabel")
+SoundTitle.Size = UDim2.new(1, 0, 0, 24)
+SoundTitle.BackgroundTransparency = 1
+SoundTitle.Text = "SOUND SETTINGS"
+SoundTitle.TextColor3 = Color3.fromRGB(220, 220, 220)
+SoundTitle.Font = Enum.Font.GothamBold
+SoundTitle.TextSize = 12
+SoundTitle.TextXAlignment = Enum.TextXAlignment.Left
+SoundTitle.ZIndex = 1003
+SoundTitle.LayoutOrder = 44
+SoundTitle.Parent = Page2Frame
+
+local HitSoundToggle = Instance.new("TextButton")
+HitSoundToggle.Size = UDim2.new(1, 0, 0, 30)
+HitSoundToggle.BackgroundColor3 = SystemConfig.HitSoundEnabled and Color3.fromRGB(70, 70, 70) or Color3.fromRGB(45, 45, 45)
+HitSoundToggle.TextColor3 = Color3.fromRGB(220, 220, 220)
+HitSoundToggle.Text = "MINECRAFT HIT SOUND: " .. (SystemConfig.HitSoundEnabled and "ON" or "OFF")
+HitSoundToggle.Font = Enum.Font.GothamBold
+HitSoundToggle.TextSize = 14
+HitSoundToggle.ZIndex = 1003
+HitSoundToggle.LayoutOrder = 45
+HitSoundToggle.Parent = Page2Frame
+Instance.new("UICorner", HitSoundToggle).CornerRadius = UDim.new(0, 4)
+
+local KillSoundToggle = Instance.new("TextButton")
+KillSoundToggle.Size = UDim2.new(1, 0, 0, 30)
+KillSoundToggle.BackgroundColor3 = SystemConfig.KillSoundEnabled and Color3.fromRGB(70, 70, 70) or Color3.fromRGB(45, 45, 45)
+KillSoundToggle.TextColor3 = Color3.fromRGB(220, 220, 220)
+KillSoundToggle.Text = "KILL SOUND: " .. (SystemConfig.KillSoundEnabled and "ON" or "OFF")
+KillSoundToggle.Font = Enum.Font.GothamBold
+KillSoundToggle.TextSize = 14
+KillSoundToggle.ZIndex = 1003
+KillSoundToggle.LayoutOrder = 46
+KillSoundToggle.Parent = Page2Frame
+Instance.new("UICorner", KillSoundToggle).CornerRadius = UDim.new(0, 4)
+
+local KillSoundIdInput = Instance.new("TextBox")
+KillSoundIdInput.Size = UDim2.new(1, 0, 0, 30)
+KillSoundIdInput.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+KillSoundIdInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+KillSoundIdInput.PlaceholderText = "Kill sound Roblox ID..."
+KillSoundIdInput.Text = SystemConfig.KillSoundId
+KillSoundIdInput.Font = Enum.Font.Code
+KillSoundIdInput.TextSize = 12
+KillSoundIdInput.ZIndex = 1003
+KillSoundIdInput.LayoutOrder = 47
+KillSoundIdInput.Parent = Page2Frame
+Instance.new("UICorner", KillSoundIdInput).CornerRadius = UDim.new(0, 4)
+
+HitSoundToggle.MouseButton1Click:Connect(function()
+    SystemConfig.HitSoundEnabled = not SystemConfig.HitSoundEnabled
+    HitSoundToggle.BackgroundColor3 = SystemConfig.HitSoundEnabled and Color3.fromRGB(70, 70, 70) or Color3.fromRGB(45, 45, 45)
+    HitSoundToggle.Text = "MINECRAFT HIT SOUND: " .. (SystemConfig.HitSoundEnabled and "ON" or "OFF")
+    SaveConfigData()
+    Notify("Hit Sound: " .. (SystemConfig.HitSoundEnabled and "ON" or "OFF"))
+end)
+
+KillSoundToggle.MouseButton1Click:Connect(function()
+    SystemConfig.KillSoundEnabled = not SystemConfig.KillSoundEnabled
+    KillSoundToggle.BackgroundColor3 = SystemConfig.KillSoundEnabled and Color3.fromRGB(70, 70, 70) or Color3.fromRGB(45, 45, 45)
+    KillSoundToggle.Text = "KILL SOUND: " .. (SystemConfig.KillSoundEnabled and "ON" or "OFF")
+    SaveConfigData()
+    Notify("Kill Sound: " .. (SystemConfig.KillSoundEnabled and "ON" or "OFF"))
+end)
+
+KillSoundIdInput.FocusLost:Connect(function()
+    SystemConfig.KillSoundId = KillSoundIdInput.Text:match("%d+") or SystemConfig.KillSoundId
+    KillSoundIdInput.Text = SystemConfig.KillSoundId
+    SaveConfigData()
+end)
+
+local KillSoundNameInput = Instance.new("TextBox")
+KillSoundNameInput.Size = UDim2.new(1, 0, 0, 30)
+KillSoundNameInput.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+KillSoundNameInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+KillSoundNameInput.PlaceholderText = "Name for this kill sound..."
+KillSoundNameInput.Text = ""
+KillSoundNameInput.Font = Enum.Font.Gotham
+KillSoundNameInput.TextSize = 12
+KillSoundNameInput.ZIndex = 1003
+KillSoundNameInput.LayoutOrder = 48
+KillSoundNameInput.Parent = Page2Frame
+Instance.new("UICorner", KillSoundNameInput).CornerRadius = UDim.new(0, 4)
+
+local SaveKillBtn = Instance.new("TextButton")
+SaveKillBtn.Size = UDim2.new(1, 0, 0, 30)
+SaveKillBtn.BackgroundColor3 = Color3.fromRGB(48, 48, 48)
+SaveKillBtn.TextColor3 = Color3.fromRGB(225, 225, 225)
+SaveKillBtn.Text = "SAVE KILL SOUND"
+SaveKillBtn.Font = Enum.Font.GothamBold
+SaveKillBtn.TextSize = 12
+SaveKillBtn.ZIndex = 1003
+SaveKillBtn.LayoutOrder = 49
+SaveKillBtn.Parent = Page2Frame
+Instance.new("UICorner", SaveKillBtn).CornerRadius = UDim.new(0, 4)
+
+local KillSoundList = Instance.new("Frame")
+KillSoundList.Size = UDim2.new(1, 0, 0, 0)
+KillSoundList.BackgroundTransparency = 1
+KillSoundList.AutomaticSize = Enum.AutomaticSize.Y
+KillSoundList.ZIndex = 1003
+KillSoundList.LayoutOrder = 50
+KillSoundList.Parent = Page2Frame
+local ksl = Instance.new("UIListLayout")
+ksl.Parent = KillSoundList
+ksl.Padding = UDim.new(0, 4)
+
+local function rebuildKillSounds()
+    for _, c in ipairs(KillSoundList:GetChildren()) do
+        if c:IsA("Frame") then c:Destroy() end
+    end
+    for name, id in pairs(SystemConfig.SavedKillSounds or {}) do
+        local row = Instance.new("Frame")
+        row.Size = UDim2.new(1, 0, 0, 28)
+        row.BackgroundTransparency = 1
+        row.Parent = KillSoundList
+        local load = Instance.new("TextButton")
+        load.Size = UDim2.new(0.7, -2, 1, 0)
+        load.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
+        load.TextColor3 = Color3.fromRGB(220, 220, 220)
+        load.Text = name
+        load.Font = Enum.Font.Gotham
+        load.TextSize = 11
+        load.Parent = row
+        Instance.new("UICorner", load).CornerRadius = UDim.new(0, 4)
+        local del = Instance.new("TextButton")
+        del.Size = UDim2.new(0.3, -2, 1, 0)
+        del.Position = UDim2.new(0.7, 0, 0, 0)
+        del.BackgroundColor3 = Color3.fromRGB(70, 40, 40)
+        del.TextColor3 = Color3.fromRGB(255, 130, 130)
+        del.Text = "X"
+        del.Font = Enum.Font.GothamBold
+        del.TextSize = 11
+        del.Parent = row
+        Instance.new("UICorner", del).CornerRadius = UDim.new(0, 4)
+        load.MouseButton1Click:Connect(function()
+            SystemConfig.KillSoundId = id
+            KillSoundIdInput.Text = id
+            SaveConfigData()
+        end)
+        del.MouseButton1Click:Connect(function()
+            SystemConfig.SavedKillSounds[name] = nil
+            SaveConfigData()
+            rebuildKillSounds()
+        end)
+    end
+end
+
+SaveKillBtn.MouseButton1Click:Connect(function()
+    local n = KillSoundNameInput.Text
+    local id = KillSoundIdInput.Text:match("%d+")
+    if n == "" or not id then return end
+    SystemConfig.SavedKillSounds = SystemConfig.SavedKillSounds or {}
+    SystemConfig.SavedKillSounds[n] = id
+    SystemConfig.KillSoundId = id
+    SaveConfigData()
+    KillSoundNameInput.Text = ""
+    rebuildKillSounds()
+end)
+
+rebuildKillSounds()
+
+-- UE THEME + RAINBOW LOADER
+local UEThemeBtn = Instance.new("TextButton")
+UEThemeBtn.Size = UDim2.new(1, 0, 0, 30)
+UEThemeBtn.BackgroundColor3 = SystemConfig.UEThemeEnabled and Color3.fromRGB(70, 70, 70) or Color3.fromRGB(45, 45, 45)
+UEThemeBtn.TextColor3 = Color3.fromRGB(220, 220, 220)
+UEThemeBtn.Text = "UE RAINBOW THEME: " .. (SystemConfig.UEThemeEnabled and "ON" or "OFF")
+UEThemeBtn.Font = Enum.Font.GothamBold
+UEThemeBtn.TextSize = 14
+UEThemeBtn.ZIndex = 1003
+UEThemeBtn.LayoutOrder = 51
+UEThemeBtn.Parent = Page2Frame
+Instance.new("UICorner", UEThemeBtn).CornerRadius = UDim.new(0, 4)
+
+UEThemeBtn.MouseButton1Click:Connect(function()
+    SystemConfig.UEThemeEnabled = not SystemConfig.UEThemeEnabled
+    UEThemeBtn.BackgroundColor3 = SystemConfig.UEThemeEnabled and Color3.fromRGB(70, 70, 70) or Color3.fromRGB(45, 45, 45)
+    UEThemeBtn.Text = "UE RAINBOW THEME: " .. (SystemConfig.UEThemeEnabled and "ON" or "OFF")
+    SaveConfigData()
+end)
+
+local RainbowLoaderBtn = Instance.new("TextButton")
+RainbowLoaderBtn.Size = UDim2.new(1, 0, 0, 30)
+RainbowLoaderBtn.BackgroundColor3 = SystemConfig.RainbowLoaderEnabled and Color3.fromRGB(70, 70, 70) or Color3.fromRGB(45, 45, 45)
+RainbowLoaderBtn.TextColor3 = Color3.fromRGB(220, 220, 220)
+RainbowLoaderBtn.Text = "RAINBOW LOADER: " .. (SystemConfig.RainbowLoaderEnabled and "ON" or "OFF")
+RainbowLoaderBtn.Font = Enum.Font.GothamBold
+RainbowLoaderBtn.TextSize = 14
+RainbowLoaderBtn.ZIndex = 1003
+RainbowLoaderBtn.LayoutOrder = 52
+RainbowLoaderBtn.Parent = Page2Frame
+Instance.new("UICorner", RainbowLoaderBtn).CornerRadius = UDim.new(0, 4)
+
+RainbowLoaderBtn.MouseButton1Click:Connect(function()
+    SystemConfig.RainbowLoaderEnabled = not SystemConfig.RainbowLoaderEnabled
+    RainbowLoaderBtn.Text = "RAINBOW LOADER: " .. (SystemConfig.RainbowLoaderEnabled and "ON" or "OFF")
+    if not SystemConfig.RainbowLoaderEnabled then
+        RainbowLoaderBtn.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
+    end
+    SaveConfigData()
+end)
+
+local rainbowLoaderOriginalColors = {}
+local rainbowLoaderClock = 0
+RunService.RenderStepped:Connect(function(dt)
+    rainbowLoaderClock = rainbowLoaderClock + dt
+    if not SystemConfig.RainbowLoaderEnabled then
+        for object, originalColor in pairs(rainbowLoaderOriginalColors) do
+            if object and object.Parent then
+                object.BackgroundColor3 = originalColor
+            end
+        end
+        table.clear(rainbowLoaderOriginalColors)
+        RainbowLoaderBtn.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
+        return
+    end
+    local sharedRainbowColor = Color3.fromHSV((rainbowLoaderClock * 0.15) % 1, 1, 1)
+    for _, object in ipairs(gui:GetDescendants()) do
+        if object:IsA("GuiObject") and object.BackgroundTransparency < 1 then
+            if rainbowLoaderOriginalColors[object] == nil then
+                rainbowLoaderOriginalColors[object] = object.BackgroundColor3
+            end
+            object.BackgroundColor3 = sharedRainbowColor
+        end
+    end
+end)
+
+-- Color mode + thickness + wave etc
+local ColorModeBtn = Instance.new("TextButton")
+ColorModeBtn.Size = UDim2.new(1, 0, 0, 30)
+ColorModeBtn.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
+ColorModeBtn.TextColor3 = Color3.fromRGB(220, 220, 220)
+ColorModeBtn.Text = "COLOUR: " .. (SystemConfig.CrosshairColorMode or "Rainbow")
+ColorModeBtn.Font = Enum.Font.GothamBold
+ColorModeBtn.TextSize = 14
+ColorModeBtn.ZIndex = 1003
+ColorModeBtn.LayoutOrder = 34
+ColorModeBtn.Parent = Page2Frame
+Instance.new("UICorner", ColorModeBtn).CornerRadius = UDim.new(0, 4)
+
+local WaveTextBtn = Instance.new("TextButton")
+WaveTextBtn.Size = UDim2.new(1, 0, 0, 30)
+WaveTextBtn.BackgroundColor3 = SystemConfig.WaveTextEnabled and Color3.fromRGB(70, 70, 70) or Color3.fromRGB(45, 45, 45)
+WaveTextBtn.TextColor3 = Color3.fromRGB(220, 220, 220)
+WaveTextBtn.Text = "WAVE TEXT: " .. (SystemConfig.WaveTextEnabled and "ON" or "OFF")
+WaveTextBtn.Font = Enum.Font.GothamBold
+WaveTextBtn.TextSize = 14
+WaveTextBtn.ZIndex = 1003
+WaveTextBtn.LayoutOrder = 18
+WaveTextBtn.Parent = Page2Frame
+Instance.new("UICorner", WaveTextBtn).CornerRadius = UDim.new(0, 4)
+
+WaveTextBtn.MouseButton1Click:Connect(function()
+    SystemConfig.WaveTextEnabled = not SystemConfig.WaveTextEnabled
+    WaveTextBtn.BackgroundColor3 = SystemConfig.WaveTextEnabled and Color3.fromRGB(70, 70, 70) or Color3.fromRGB(45, 45, 45)
+    WaveTextBtn.Text = "WAVE TEXT: " .. (SystemConfig.WaveTextEnabled and "ON" or "OFF")
+    SaveConfigData()
+    Notify("Wave Text: " .. (SystemConfig.WaveTextEnabled and "ON" or "OFF"))
+end)
+
+local WaveSpeedLabel = Instance.new("TextLabel")
+WaveSpeedLabel.Size = UDim2.new(1, 0, 0, 24)
+WaveSpeedLabel.BackgroundTransparency = 1
+WaveSpeedLabel.TextColor3 = Color3.fromRGB(220, 220, 220)
+WaveSpeedLabel.Text = "WAVE TEXT SPEED (1-20)"
+WaveSpeedLabel.Font = Enum.Font.GothamBold
+WaveSpeedLabel.TextSize = 13
+WaveSpeedLabel.TextXAlignment = Enum.TextXAlignment.Left
+WaveSpeedLabel.ZIndex = 1003
+WaveSpeedLabel.LayoutOrder = 19
+WaveSpeedLabel.Parent = Page2Frame
+
+local WaveSpeedInput = Instance.new("TextBox")
+WaveSpeedInput.Size = UDim2.new(1, 0, 0, 30)
+WaveSpeedInput.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+WaveSpeedInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+WaveSpeedInput.PlaceholderText = "Enter wave speed (1-20)"
+WaveSpeedInput.Text = tostring(math.clamp(math.floor((SystemConfig.WaveSpeed or 5) + 0.5), 1, 20))
+WaveSpeedInput.Font = Enum.Font.Code
+WaveSpeedInput.TextSize = 12
+WaveSpeedInput.ClearTextOnFocus = false
+WaveSpeedInput.ZIndex = 1003
+WaveSpeedInput.LayoutOrder = 20
+WaveSpeedInput.Parent = Page2Frame
+Instance.new("UICorner", WaveSpeedInput).CornerRadius = UDim.new(0, 4)
+
+WaveSpeedInput.FocusLost:Connect(function()
+    local entered = tonumber(WaveSpeedInput.Text)
+    if entered then
+        SystemConfig.WaveSpeed = math.clamp(math.floor(entered + 0.5), 1, 20)
+    end
+    WaveSpeedInput.Text = tostring(math.clamp(math.floor((SystemConfig.WaveSpeed or 5) + 0.5), 1, 20))
+    SaveConfigData()
+end)
+
+local LineThickInput = Instance.new("TextBox")
+LineThickInput.Size = UDim2.new(1, 0, 0, 30)
+LineThickInput.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+LineThickInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+LineThickInput.PlaceholderText = "Line thickness (1-5)"
+LineThickInput.Text = tostring(SystemConfig.LineThickness or 1)
+LineThickInput.Font = Enum.Font.Code
+LineThickInput.TextSize = 12
+LineThickInput.ZIndex = 1003
+LineThickInput.LayoutOrder = 15.5
+LineThickInput.Parent = Page2Frame
+Instance.new("UICorner", LineThickInput).CornerRadius = UDim.new(0, 4)
+
+local WordThickInput = Instance.new("TextBox")
+WordThickInput.Size = UDim2.new(1, 0, 0, 30)
+WordThickInput.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+WordThickInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+WordThickInput.PlaceholderText = "Text thickness (1-5)"
+WordThickInput.Text = tostring(SystemConfig.WordThickness or 1.5)
+WordThickInput.Font = Enum.Font.Code
+WordThickInput.TextSize = 12
+WordThickInput.ZIndex = 1003
+WordThickInput.LayoutOrder = 16.5
+WordThickInput.Parent = Page2Frame
+Instance.new("UICorner", WordThickInput).CornerRadius = UDim.new(0, 4)
+
+local COLOR_MODES = {"Rainbow", "RedToBlack", "WhiteToBlack", "PureWhite"}
+ColorModeBtn.MouseButton1Click:Connect(function()
+    local cur = SystemConfig.CrosshairColorMode or "Rainbow"
+    local idx = 1
+    for i, m in ipairs(COLOR_MODES) do if m == cur then idx = i break end end
+    idx = (idx % #COLOR_MODES) + 1
+    SystemConfig.CrosshairColorMode = COLOR_MODES[idx]
+    ColorModeBtn.Text = "COLOUR: " .. SystemConfig.CrosshairColorMode
+    SaveConfigData()
+end)
+
+LineThickInput.FocusLost:Connect(function()
+    local n = tonumber(LineThickInput.Text)
+    if n then SystemConfig.LineThickness = math.clamp(n, 0.5, 8) end
+    LineThickInput.Text = tostring(SystemConfig.LineThickness)
+    SaveConfigData()
+end)
+
+WordThickInput.FocusLost:Connect(function()
+    local n = tonumber(WordThickInput.Text)
+    if n then SystemConfig.WordThickness = math.clamp(n, 0.5, 8) end
+    WordThickInput.Text = tostring(SystemConfig.WordThickness)
+    SaveConfigData()
+end)
+
+local SpinLabel = Instance.new("TextLabel")
+SpinLabel.Size = UDim2.new(1, 0, 0, 18)
+SpinLabel.BackgroundTransparency = 1
+SpinLabel.Text = "CROSSHAIR SPIN SPEED (deg/s)"
+SpinLabel.TextColor3 = Color3.fromRGB(190, 190, 190)
+SpinLabel.Font = Enum.Font.Gotham
+SpinLabel.TextSize = 11
+SpinLabel.TextXAlignment = Enum.TextXAlignment.Left
+SpinLabel.ZIndex = 1003
+SpinLabel.LayoutOrder = 30
+SpinLabel.Parent = Page2Frame
+
+local SpinInput = Instance.new("TextBox")
+SpinInput.Size = UDim2.new(1, 0, 0, 30)
+SpinInput.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+SpinInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+SpinInput.Text = tostring(SystemConfig.CrosshairSpinSpeed)
+SpinInput.Font = Enum.Font.Code
+SpinInput.TextSize = 12
+SpinInput.ZIndex = 1003
+SpinInput.LayoutOrder = 31
+SpinInput.Parent = Page2Frame
+Instance.new("UICorner", SpinInput).CornerRadius = UDim.new(0, 4)
+
+SpinInput.FocusLost:Connect(function()
+    local n = tonumber(SpinInput.Text)
+    if n then SystemConfig.CrosshairSpinSpeed = math.clamp(n, -2000, 2000) end
+    SpinInput.Text = tostring(SystemConfig.CrosshairSpinSpeed)
+    SaveConfigData()
+end)
+
+local PulseLabel = Instance.new("TextLabel")
+PulseLabel.Size = UDim2.new(1, 0, 0, 18)
+PulseLabel.BackgroundTransparency = 1
+PulseLabel.Text = "CROSSHAIR PULSE / ZOOM SPEED"
+PulseLabel.TextColor3 = Color3.fromRGB(190, 190, 190)
+PulseLabel.Font = Enum.Font.Gotham
+PulseLabel.TextSize = 11
+PulseLabel.TextXAlignment = Enum.TextXAlignment.Left
+PulseLabel.ZIndex = 1003
+PulseLabel.LayoutOrder = 32
+PulseLabel.Parent = Page2Frame
+
+local PulseInput = Instance.new("TextBox")
+PulseInput.Size = UDim2.new(1, 0, 0, 30)
+PulseInput.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+PulseInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+PulseInput.Text = tostring(SystemConfig.CrosshairPulseSpeed)
+PulseInput.Font = Enum.Font.Code
+PulseInput.TextSize = 12
+PulseInput.ZIndex = 1003
+PulseInput.LayoutOrder = 33
+PulseInput.Parent = Page2Frame
+Instance.new("UICorner", PulseInput).CornerRadius = UDim.new(0, 4)
+
+PulseInput.FocusLost:Connect(function()
+    local n = tonumber(PulseInput.Text)
+    if n then SystemConfig.CrosshairPulseSpeed = math.clamp(n, 0, 50) end
+    PulseInput.Text = tostring(SystemConfig.CrosshairPulseSpeed)
+    SaveConfigData()
+end)
+
+local CrosshairOutlineBtn = Instance.new("TextButton")
+CrosshairOutlineBtn.Size = UDim2.new(1, 0, 0, 30)
+CrosshairOutlineBtn.BackgroundColor3 = SystemConfig.CrosshairOutlineEnabled and Color3.fromRGB(70, 70, 70) or Color3.fromRGB(45, 45, 45)
+CrosshairOutlineBtn.TextColor3 = Color3.fromRGB(220, 220, 220)
+CrosshairOutlineBtn.Text = "CROSSHAIR OUTLINE: " .. (SystemConfig.CrosshairOutlineEnabled and "ON" or "OFF")
+CrosshairOutlineBtn.Font = Enum.Font.GothamBold
+CrosshairOutlineBtn.TextSize = 14
+CrosshairOutlineBtn.ZIndex = 1003
+CrosshairOutlineBtn.LayoutOrder = 23
+CrosshairOutlineBtn.Parent = Page2Frame
+Instance.new("UICorner", CrosshairOutlineBtn).CornerRadius = UDim.new(0, 4)
+
+CrosshairOutlineBtn.MouseButton1Click:Connect(function()
+    SystemConfig.CrosshairOutlineEnabled = not SystemConfig.CrosshairOutlineEnabled
+    CrosshairOutlineBtn.BackgroundColor3 = SystemConfig.CrosshairOutlineEnabled and Color3.fromRGB(70, 70, 70) or Color3.fromRGB(45, 45, 45)
+    CrosshairOutlineBtn.Text = "CROSSHAIR OUTLINE: " .. (SystemConfig.CrosshairOutlineEnabled and "ON" or "OFF")
+    SaveConfigData()
+end)
+
+local TextOutlineBtn = Instance.new("TextButton")
+TextOutlineBtn.Size = UDim2.new(1, 0, 0, 30)
+TextOutlineBtn.BackgroundColor3 = SystemConfig.CrosshairTextOutlineEnabled and Color3.fromRGB(70, 70, 70) or Color3.fromRGB(45, 45, 45)
+TextOutlineBtn.TextColor3 = Color3.fromRGB(220, 220, 220)
+TextOutlineBtn.Text = "CROSSHAIR TEXT OUTLINE: " .. (SystemConfig.CrosshairTextOutlineEnabled and "ON" or "OFF")
+TextOutlineBtn.Font = Enum.Font.GothamBold
+TextOutlineBtn.TextSize = 14
+TextOutlineBtn.ZIndex = 1003
+TextOutlineBtn.LayoutOrder = 24
+TextOutlineBtn.Parent = Page2Frame
+Instance.new("UICorner", TextOutlineBtn).CornerRadius = UDim.new(0, 4)
+
+TextOutlineBtn.MouseButton1Click:Connect(function()
+    SystemConfig.CrosshairTextOutlineEnabled = not SystemConfig.CrosshairTextOutlineEnabled
+    TextOutlineBtn.BackgroundColor3 = SystemConfig.CrosshairTextOutlineEnabled and Color3.fromRGB(70, 70, 70) or Color3.fromRGB(45, 45, 45)
+    TextOutlineBtn.Text = "CROSSHAIR TEXT OUTLINE: " .. (SystemConfig.CrosshairTextOutlineEnabled and "ON" or "OFF")
+    SaveConfigData()
+end)
+
+local CrosshairGlowBtn = Instance.new("TextButton")
+CrosshairGlowBtn.Size = UDim2.new(1, 0, 0, 30)
+CrosshairGlowBtn.BackgroundColor3 = SystemConfig.CrosshairGlowEnabled and Color3.fromRGB(70, 70, 70) or Color3.fromRGB(45, 45, 45)
+CrosshairGlowBtn.TextColor3 = Color3.fromRGB(220, 220, 220)
+CrosshairGlowBtn.Text = "CROSSHAIR NEON: " .. (SystemConfig.CrosshairGlowEnabled and "ON" or "OFF")
+CrosshairGlowBtn.Font = Enum.Font.GothamBold
+CrosshairGlowBtn.TextSize = 14
+CrosshairGlowBtn.ZIndex = 1003
+CrosshairGlowBtn.LayoutOrder = 25
+CrosshairGlowBtn.Parent = Page2Frame
+Instance.new("UICorner", CrosshairGlowBtn).CornerRadius = UDim.new(0, 4)
+
+CrosshairGlowBtn.MouseButton1Click:Connect(function()
+    SystemConfig.CrosshairGlowEnabled = not SystemConfig.CrosshairGlowEnabled
+    CrosshairGlowBtn.BackgroundColor3 = SystemConfig.CrosshairGlowEnabled and Color3.fromRGB(70, 70, 70) or Color3.fromRGB(45, 45, 45)
+    CrosshairGlowBtn.Text = "CROSSHAIR NEON: " .. (SystemConfig.CrosshairGlowEnabled and "ON" or "OFF")
+    SaveConfigData()
+end)
+
+local CrosshairTextGlowBtn = Instance.new("TextButton")
+CrosshairTextGlowBtn.Size = UDim2.new(1, 0, 0, 30)
+CrosshairTextGlowBtn.BackgroundColor3 = SystemConfig.CrosshairTextGlowEnabled and Color3.fromRGB(70, 70, 70) or Color3.fromRGB(45, 45, 45)
+CrosshairTextGlowBtn.TextColor3 = Color3.fromRGB(220, 220, 220)
+CrosshairTextGlowBtn.Text = "CROSSHAIR TEXT NEON: " .. (SystemConfig.CrosshairTextGlowEnabled and "ON" or "OFF")
+CrosshairTextGlowBtn.Font = Enum.Font.GothamBold
+CrosshairTextGlowBtn.TextSize = 14
+CrosshairTextGlowBtn.ZIndex = 1003
+CrosshairTextGlowBtn.LayoutOrder = 26
+CrosshairTextGlowBtn.Parent = Page2Frame
+Instance.new("UICorner", CrosshairTextGlowBtn).CornerRadius = UDim.new(0, 4)
+
+CrosshairTextGlowBtn.MouseButton1Click:Connect(function()
+    SystemConfig.CrosshairTextGlowEnabled = not SystemConfig.CrosshairTextGlowEnabled
+    CrosshairTextGlowBtn.BackgroundColor3 = SystemConfig.CrosshairTextGlowEnabled and Color3.fromRGB(70, 70, 70) or Color3.fromRGB(45, 45, 45)
+    CrosshairTextGlowBtn.Text = "CROSSHAIR TEXT NEON: " .. (SystemConfig.CrosshairTextGlowEnabled and "ON" or "OFF")
+    SaveConfigData()
+end)
+
+local function RefreshPage2Canvas()
+    Page2Frame.CanvasSize = UDim2.new(0, 0, 0, Page2Layout.AbsoluteContentSize.Y + 6)
+end
+Page2Layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(RefreshPage2Canvas)
+RefreshPage2Canvas()
+MusicPageLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+    MusicPageFrame.CanvasSize = UDim2.new(0, 0, 0, MusicPageLayout.AbsoluteContentSize.Y + 8)
+end)
+MusicPageFrame.CanvasSize = UDim2.new(0, 0, 0, MusicPageLayout.AbsoluteContentSize.Y + 8)
+
+-- ================= CORE EXECUTION =================
+local function PureCleanupScript(name: string)
+    if ActiveUIElements[name] then
+        for _, instance in ipairs(ActiveUIElements[name]) do
+            pcall(function() instance:Destroy() end)
+        end
+        ActiveUIElements[name] = nil
+    end
+end
+
+local function FastTrackExecuteScript(name: string, code: string)
+    PureCleanupScript(name)
+    ActiveUIElements[name] = {}
+
+    local initialGuis = playerGui:GetChildren()
+
+    local func, err = loadstring(code)
+    if func then
+        task.spawn(function()
+            local success, runErr = pcall(func)
+            if not success then
+                warn("[AXIOM RUNTIME EXCEPTION] " .. tostring(runErr))
+                Notify("Error in " .. name)
+            else
+                task.wait(0.3)
+                for _, child in ipairs(playerGui:GetChildren()) do
+                    if child:IsA("ScreenGui") and not table.find(initialGuis, child) and child.Name ~= "AcidOntopUI" and child.Name ~= "AcidToasts" then
+                        table.insert(ActiveUIElements[name], child)
+                    end
+                end
+                Notify("Executed: " .. name)
+            end
+        end)
+    else
+        warn("[AXIOM COMPILE FAILURE]: " .. tostring(err))
+        Notify("Compile failed: " .. name)
+    end
+end
+
+local function RunAutoLoadScripts()
+    if not SystemConfig.LuaAutoLoadScripts then return end
+    for name, enabled in pairs(SystemConfig.LuaAutoLoadScripts) do
+        if enabled == true then
+            local data = SystemConfig.SavedScripts[name] or SystemConfig.HiddenScripts[name]
+            if data and type(data.Code) == "string" then
+                FastTrackExecuteScript(name, data.Code)
+            end
+        end
+    end
+end
+
+local function GetScriptColor(name: string): Color3
+    local colName = SystemConfig.ScriptColors[name]
+    if colName and SCRIPT_COLOR_MAP[colName] then
+        if colName == "Rainbow" then
+            return Color3.fromHSV((os.clock() * 0.35) % 1, 0.85, 1)
+        end
+        return SCRIPT_COLOR_MAP[colName]
+    end
+    return Color3.fromRGB(45, 45, 45)
+end
+
+local function GetScriptColorName(name: string): string
+    return SystemConfig.ScriptColors[name] or "Original"
+end
+
+local function CycleScriptColor(name: string)
+    local current = SystemConfig.ScriptColors[name] or "Original"
+    local idx = 0
+    for i, c in ipairs(SCRIPT_COLOR_ORDER) do
+        if c == current then idx = i break end
+    end
+    idx = (idx % #SCRIPT_COLOR_ORDER) + 1
+    SystemConfig.ScriptColors[name] = SCRIPT_COLOR_ORDER[idx]
+    SaveConfigData()
+    return SystemConfig.ScriptColors[name]
+end
+
+-- Rainbow colour updater for list entries
+local rainbowEntryButtons = {} :: { [string]: TextButton }
+RunService.RenderStepped:Connect(function()
+    for name, btn in pairs(rainbowEntryButtons) do
+        if btn and btn.Parent and SystemConfig.ScriptColors[name] == "Rainbow" then
+            btn.BackgroundColor3 = Color3.fromHSV((os.clock() * 0.35) % 1, 0.85, 1)
+        end
+    end
+end)
+
+local detailHideArmed = false
+local detailHideToken = 0
+
+local function ResetDetailHideConfirm()
+    detailHideArmed = false
+    detailHideToken += 1
+    DetailHideBtn.Text = "HIDE SCRIPT"
+    DetailHideBtn.BackgroundColor3 = Color3.fromRGB(55, 52, 38)
+end
+
+local function OpenScriptDetail(name: string, code: string, source: string)
+    ResetDetailHideConfirm()
+    DetailContext.Name = name
+    DetailContext.Code = code
+    DetailContext.Source = source
+
+    DetailNameLabel.Text = "Name: " .. name
+    DetailCodeBox.Text = code
+    -- Force scroll canvas update so long scripts are fully scrollable
+    task.defer(function()
+        if DetailCodeBox and DetailCodeScroll then
+            local textHeight = DetailCodeBox.TextBounds.Y + 16
+            DetailCodeBox.Size = UDim2.new(1, -8, 0, math.max(textHeight, 105))
+            DetailCodeScroll.CanvasSize = UDim2.new(0, 0, 0, math.max(textHeight + 8, 115))
+        end
+    end)
+
+    local isPinned = SystemConfig.PinnedScripts and SystemConfig.PinnedScripts[name] == true
+    DetailPinBtn.Text = isPinned and "📌 PIN: ON" or "📌 PIN: OFF"
+    DetailPinBtn.BackgroundColor3 = isPinned and Color3.fromRGB(70, 70, 70) or Color3.fromRGB(45, 45, 45)
+
+    -- Visibility of actions based on source
+    if source == "scripts" then
+        DetailHideBtn.Visible = true
+        DetailHideBtn.Text = "HIDE SCRIPT"
+        DetailDeleteBtn.Visible = true
+        DetailDeleteBtn.Text = "DELETE → RECENTLY DELETED"
+        DetailRestoreBtn.Visible = false
+        DetailPermDeleteBtn.Visible = false
+        DetailPinBtn.Visible = true
+        DetailExecuteBtn.Visible = true
+    elseif source == "hidden" then
+        DetailHideBtn.Visible = false
+        DetailDeleteBtn.Visible = true
+        DetailDeleteBtn.Text = "DELETE → RECENTLY DELETED"
+        DetailRestoreBtn.Visible = true
+        DetailPermDeleteBtn.Visible = false
+        DetailPinBtn.Visible = true
+        DetailExecuteBtn.Visible = true
+    else -- deleted
+        DetailHideBtn.Visible = false
+        DetailDeleteBtn.Visible = false
+        DetailRestoreBtn.Visible = true
+        DetailRestoreBtn.Text = "RESTORE TO SCRIPTS"
+        DetailPermDeleteBtn.Visible = true
+        DetailPinBtn.Visible = false
+        DetailExecuteBtn.Visible = true
+    end
+
+    Page1Frame.Visible = false
+    Page2Frame.Visible = false
+    MusicPageFrame.Visible = false
+    ScriptDetailFrame.Visible = true
+    NavBtn.Text = "←  SCRIPTS"
+end
+
+local function CloseScriptDetail()
+    ScriptDetailFrame.Visible = false
+    Page1Frame.Visible = true
+    Page2Frame.Visible = false
+    MusicPageFrame.Visible = false
+    NavBtn.Text = "SETTINGS  →"
+end
+
+-- Detail button handlers
+DetailBackBtn.MouseButton1Click:Connect(function()
+    CloseScriptDetail()
+    RebuildScrollInventory()
+end)
+
+DetailExecuteBtn.MouseButton1Click:Connect(function()
+    if DetailContext.Code and DetailContext.Code ~= "" then
+        FastTrackExecuteScript(DetailContext.Name, DetailContext.Code)
+    end
+end)
+
+DetailPinBtn.MouseButton1Click:Connect(function()
+    SystemConfig.PinnedScripts = SystemConfig.PinnedScripts or {}
+    if SystemConfig.PinnedScripts[DetailContext.Name] then
+        SystemConfig.PinnedScripts[DetailContext.Name] = nil
+        DetailPinBtn.Text = "📌 PIN: OFF"
+        DetailPinBtn.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
+        Notify("Unpinned: " .. DetailContext.Name)
+    else
+        SystemConfig.PinnedScripts[DetailContext.Name] = true
+        DetailPinBtn.Text = "📌 PIN: ON"
+        DetailPinBtn.BackgroundColor3 = Color3.fromRGB(70, 70, 70)
+        Notify("Pinned: " .. DetailContext.Name)
+    end
+    SaveConfigData()
+end)
+
+DetailHideBtn.MouseButton1Click:Connect(function()
+    if DetailContext.Source ~= "scripts" then return end
+
+    if not detailHideArmed then
+        detailHideArmed = true
+        detailHideToken += 1
+        local thisToken = detailHideToken
+        DetailHideBtn.Text = "CONFIRM?"
+        DetailHideBtn.BackgroundColor3 = Color3.fromRGB(95, 65, 30)
+        task.delay(2.5, function()
+            if DetailHideBtn.Parent and detailHideArmed and detailHideToken == thisToken then
+                ResetDetailHideConfirm()
+            end
+        end)
+        return
+    end
+
+    ResetDetailHideConfirm()
+    SystemConfig.HiddenScripts[DetailContext.Name] = { Code = DetailContext.Code }
+    SystemConfig.SavedScripts[DetailContext.Name] = nil
+    SaveConfigData()
+    Notify("Hidden: " .. DetailContext.Name)
+    CloseScriptDetail()
+    RebuildScrollInventory()
+end)
+
+DetailDeleteBtn.MouseButton1Click:Connect(function()
+    SystemConfig.RecentlyDeletedScripts = SystemConfig.RecentlyDeletedScripts or {}
+    SystemConfig.RecentlyDeletedScripts[DetailContext.Name] = {
+        Code = DetailContext.Code,
+        DeletedAt = os.time(),
+    }
+
+    if DetailContext.Source == "scripts" then
+        SystemConfig.SavedScripts[DetailContext.Name] = nil
+    elseif DetailContext.Source == "hidden" then
+        SystemConfig.HiddenScripts[DetailContext.Name] = nil
+    end
+    if SystemConfig.LuaAutoLoadScripts then
+        SystemConfig.LuaAutoLoadScripts[DetailContext.Name] = nil
+    end
+    if SystemConfig.PinnedScripts then
+        SystemConfig.PinnedScripts[DetailContext.Name] = nil
+    end
+    SaveConfigData()
+    Notify("Moved to Recently Deleted: " .. DetailContext.Name)
+    CloseScriptDetail()
+    RebuildScrollInventory()
+end)
+
+DetailRestoreBtn.MouseButton1Click:Connect(function()
+    SystemConfig.SavedScripts[DetailContext.Name] = { Code = DetailContext.Code }
+    if DetailContext.Source == "hidden" then
+        SystemConfig.HiddenScripts[DetailContext.Name] = nil
+    elseif DetailContext.Source == "deleted" then
+        SystemConfig.RecentlyDeletedScripts[DetailContext.Name] = nil
+    end
+    SaveConfigData()
+    Notify("Restored: " .. DetailContext.Name)
+    CloseScriptDetail()
+    RebuildScrollInventory()
+end)
+
+DetailPermDeleteBtn.MouseButton1Click:Connect(function()
+    SystemConfig.RecentlyDeletedScripts[DetailContext.Name] = nil
+    if SystemConfig.ScriptColors then
+        SystemConfig.ScriptColors[DetailContext.Name] = nil
+    end
+    if SystemConfig.PinnedScripts then
+        SystemConfig.PinnedScripts[DetailContext.Name] = nil
+    end
+    if SystemConfig.LuaAutoLoadScripts then
+        SystemConfig.LuaAutoLoadScripts[DetailContext.Name] = nil
+    end
+    PureCleanupScript(DetailContext.Name)
+    SaveConfigData()
+    Notify("Permanently deleted: " .. DetailContext.Name)
+    CloseScriptDetail()
+    RebuildScrollInventory()
+end)
+
+-- Quick actions opened by long-pressing a script's grey name button.
+local activeScriptQuickMenu: Frame? = nil
+
+local function OpenScriptQuickMenu(name: string, code: string, anchorButton: TextButton)
+    if activeScriptQuickMenu then
+        activeScriptQuickMenu:Destroy()
+        activeScriptQuickMenu = nil
+    end
+
+    local menu = Instance.new("Frame")
+    menu.Name = "ScriptQuickActions"
+    menu.Size = UDim2.fromOffset(146, 74)
+    menu.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+    menu.BorderSizePixel = 0
+    menu.ZIndex = 1100
+    menu.Parent = MainFrame
+    Instance.new("UICorner", menu).CornerRadius = UDim.new(0, 7)
+
+    local stroke = Instance.new("UIStroke")
+    stroke.Color = Color3.fromRGB(85, 85, 85)
+    stroke.Thickness = 1
+    stroke.Parent = menu
+
+    local anchor = anchorButton.AbsolutePosition - MainFrame.AbsolutePosition
+    local maxX = math.max(8, MainFrame.AbsoluteSize.X - menu.Size.X.Offset - 8)
+    local maxY = math.max(8, MainFrame.AbsoluteSize.Y - menu.Size.Y.Offset - 8)
+    menu.Position = UDim2.fromOffset(
+        math.clamp(anchor.X, 8, maxX),
+        math.clamp(anchor.Y + anchorButton.AbsoluteSize.Y + 5, 8, maxY)
+    )
+    activeScriptQuickMenu = menu
+
+    local outsideInputConnection: RBXScriptConnection? = nil
+
+    local function closeMenu()
+        if outsideInputConnection then
+            outsideInputConnection:Disconnect()
+            outsideInputConnection = nil
+        end
+        if menu and menu.Parent then menu:Destroy() end
+        if activeScriptQuickMenu == menu then activeScriptQuickMenu = nil end
+    end
+
+    local header = Instance.new("TextLabel")
+    header.Size = UDim2.new(1, -31, 0, 18)
+    header.Position = UDim2.fromOffset(6, 2)
+    header.BackgroundTransparency = 1
+    header.Text = name
+    header.TextColor3 = Color3.fromRGB(185, 185, 185)
+    header.Font = Enum.Font.GothamBold
+    header.TextSize = 8
+    header.TextTruncate = Enum.TextTruncate.AtEnd
+    header.TextXAlignment = Enum.TextXAlignment.Left
+    header.ZIndex = 1101
+    header.Parent = menu
+
+    local cancelButton = Instance.new("TextButton")
+    cancelButton.Size = UDim2.fromOffset(18, 18)
+    cancelButton.Position = UDim2.new(1, -21, 0, 2)
+    cancelButton.BackgroundColor3 = Color3.fromRGB(65, 45, 45)
+    cancelButton.TextColor3 = Color3.fromRGB(245, 220, 220)
+    cancelButton.Text = "X"
+    cancelButton.Font = Enum.Font.GothamBold
+    cancelButton.TextSize = 9
+    cancelButton.ZIndex = 1102
+    cancelButton.Parent = menu
+    Instance.new("UICorner", cancelButton).CornerRadius = UDim.new(0, 4)
+    cancelButton.MouseButton1Click:Connect(closeMenu)
+
+    local function addOption(label: string, order: number, color: Color3, callback: () -> ())
+        local button = Instance.new("TextButton")
+        button.Size = UDim2.new(1, -12, 0, 19)
+        button.Position = UDim2.fromOffset(6, 22 + (order - 1) * 22)
+        button.BackgroundColor3 = color
+        button.TextColor3 = Color3.fromRGB(240, 240, 240)
+        button.Text = label
+        button.Font = Enum.Font.GothamBold
+        button.TextSize = 8
+        button.ZIndex = 1101
+        button.Parent = menu
+        Instance.new("UICorner", button).CornerRadius = UDim.new(0, 4)
+        button.MouseButton1Click:Connect(function()
+            closeMenu()
+            callback()
+        end)
+    end
+
+    addOption("HIDE SCRIPT", 1, Color3.fromRGB(75, 62, 38), function()
+        SystemConfig.HiddenScripts[name] = { Code = code }
+        SystemConfig.SavedScripts[name] = nil
+        SaveConfigData()
+        RebuildScrollInventory()
+        Notify("Hidden: " .. name)
+    end)
+
+    addOption("DELETE SCRIPT", 2, Color3.fromRGB(85, 42, 42), function()
+        SystemConfig.RecentlyDeletedScripts = SystemConfig.RecentlyDeletedScripts or {}
+        SystemConfig.RecentlyDeletedScripts[name] = {
+            Code = code,
+            DeletedAt = os.time(),
+        }
+        SystemConfig.SavedScripts[name] = nil
+        if SystemConfig.LuaAutoLoadScripts then
+            SystemConfig.LuaAutoLoadScripts[name] = nil
+        end
+        if SystemConfig.PinnedScripts then
+            SystemConfig.PinnedScripts[name] = nil
+        end
+        SaveConfigData()
+        RebuildScrollInventory()
+        Notify("Moved to Recently Deleted: " .. name)
+    end)
+
+    -- Any tap/click outside the popup cancels it without running an action.
+    outsideInputConnection = UserInputService.InputBegan:Connect(function(input)
+        if input.UserInputType ~= Enum.UserInputType.MouseButton1
+            and input.UserInputType ~= Enum.UserInputType.Touch then
+            return
+        end
+
+        local point = input.Position
+        local pos = menu.AbsolutePosition
+        local size = menu.AbsoluteSize
+        local insideMenu = point.X >= pos.X and point.X <= pos.X + size.X
+            and point.Y >= pos.Y and point.Y <= pos.Y + size.Y
+
+        if not insideMenu then
+            closeMenu()
+        end
+    end)
+
+    menu.Destroying:Connect(function()
+        if outsideInputConnection then
+            outsideInputConnection:Disconnect()
+            outsideInputConnection = nil
+        end
+        if activeScriptQuickMenu == menu then activeScriptQuickMenu = nil end
+    end)
+end
+
+-- ================= REBUILD INVENTORY =================
+function RebuildScrollInventory()
+    table.clear(rainbowEntryButtons)
+
+    for _, child in ipairs(ScrollList:GetChildren()) do
+        if child:IsA("Frame") then child:Destroy() end
+    end
+
+    local sourceScripts
+    local viewLabel = ""
+    if CurrentView == "hidden" then
+        sourceScripts = SystemConfig.HiddenScripts
+        viewLabel = "HIDDEN"
+    elseif CurrentView == "deleted" then
+        sourceScripts = SystemConfig.RecentlyDeletedScripts
+        viewLabel = "RECENTLY DELETED"
+    else
+        sourceScripts = SystemConfig.SavedScripts
+        viewLabel = "SCRIPTS"
+    end
+
+    local hiddenCount = 0
+    for _ in pairs(SystemConfig.HiddenScripts) do hiddenCount += 1 end
+    local deletedCount = 0
+    for _ in pairs(SystemConfig.RecentlyDeletedScripts) do deletedCount += 1 end
+
+    HiddenScriptsSettingBtn.Text = "HIDDEN SCRIPTS (" .. hiddenCount .. ")  →"
+    RecentlyDeletedBtn.Text = "RECENTLY DELETED (" .. deletedCount .. ")  →"
+
+    if CurrentView ~= "scripts" then
+        ViewHeaderBtn.Visible = true
+        ViewHeaderBtn.Text = "← BACK TO SCRIPTS  |  " .. viewLabel .. " (" .. (function()
+            local c = 0
+            for _ in pairs(sourceScripts) do c += 1 end
+            return c
+        end)() .. ")"
+    else
+        ViewHeaderBtn.Visible = false
+    end
+
+    local query = string.lower(SearchBox.Text or "")
+
+    -- Collect + sort (pinned first for main view)
+    local names = {}
+    for name in pairs(sourceScripts) do
+        if query == "" or string.find(string.lower(name), query, 1, true) then
+            table.insert(names, name)
+        end
+    end
+
+    table.sort(names, function(a, b)
+        if CurrentView == "scripts" then
+            local pa = SystemConfig.PinnedScripts[a] == true
+            local pb = SystemConfig.PinnedScripts[b] == true
+            if pa ~= pb then return pa end
+        end
+        return string.lower(a) < string.lower(b)
+    end)
+
+    for index, name in ipairs(names) do
+        local data = sourceScripts[name]
+        if not data or type(data.Code) ~= "string" then continue end
+
+        local entryFrame = Instance.new("Frame")
+        entryFrame.Name = "ScriptEntry_" .. name
+        entryFrame.Size = UDim2.new(1, -8, 0, 28)
+        entryFrame.BackgroundTransparency = 1
+        entryFrame.ZIndex = 1004
+        entryFrame.LayoutOrder = index
+        entryFrame.Parent = ScrollList
+
+        local function makeAction(text, width, x, color, textColor)
+            local button = Instance.new("TextButton")
+            button.Size = UDim2.new(width, -2, 1, 0)
+            button.Position = UDim2.new(x, 0, 0, 0)
+            button.BackgroundColor3 = color
+            button.TextColor3 = textColor or Color3.fromRGB(225, 225, 225)
+            button.Text = text
+            button.Font = Enum.Font.GothamBold
+            button.TextSize = 11
+            button.TextTruncate = Enum.TextTruncate.AtEnd
+            button.ZIndex = 1005
+            button.Parent = entryFrame
+            Instance.new("UICorner", button).CornerRadius = UDim.new(0, 4)
+            return button
+        end
+
+        local baseColor = GetScriptColor(name)
+        local isPinned = SystemConfig.PinnedScripts[name] == true
+        -- Simple pin logo (not a realistic pin) beside the script name when pinned
+        local displayName = (isPinned and "📌 " or "") .. name
+
+        -- Original toggle style: darker = off, lighter = on/press feedback
+        local GREY_OFF = Color3.fromRGB(45, 45, 45)
+        local GREY_ON  = Color3.fromRGB(70, 70, 70)
+
+        if CurrentView == "scripts" then
+            -- Script Name | A | Pencil (hide is available in pencil details)
+            local runAction = makeAction(displayName, 0.64, 0, GREY_OFF)
+
+            local isAuto = SystemConfig.LuaAutoLoadScripts and SystemConfig.LuaAutoLoadScripts[name] == true
+            local autoAction = makeAction(isAuto and "A●" or "A", 0.17, 0.64,
+                isAuto and GREY_ON or GREY_OFF)
+
+            local pencilAction = makeAction("✏", 0.19, 0.81, Color3.fromRGB(52, 52, 52))
+
+            local pressToken = 0
+            local longPressTriggered = false
+            local suppressNextRunClick = false
+
+            runAction.InputBegan:Connect(function(input)
+                if input.UserInputType ~= Enum.UserInputType.MouseButton1
+                    and input.UserInputType ~= Enum.UserInputType.Touch then
+                    return
+                end
+
+                pressToken += 1
+                local thisToken = pressToken
+                longPressTriggered = false
+
+                task.delay(0.55, function()
+                    if thisToken ~= pressToken or not runAction.Parent then return end
+                    longPressTriggered = true
+                    suppressNextRunClick = true
+                    OpenScriptQuickMenu(name, data.Code, runAction)
+                end)
+            end)
+
+            runAction.InputEnded:Connect(function(input)
+                if input.UserInputType == Enum.UserInputType.MouseButton1
+                    or input.UserInputType == Enum.UserInputType.Touch then
+                    pressToken += 1
+                end
+            end)
+
+            runAction.MouseButton1Click:Connect(function()
+                if suppressNextRunClick or longPressTriggered then
+                    suppressNextRunClick = false
+                    longPressTriggered = false
+                    return
+                end
+
+                runAction.BackgroundColor3 = GREY_ON
+                task.delay(0.12, function()
+                    if runAction and runAction.Parent then
+                        runAction.BackgroundColor3 = GREY_OFF
+                    end
+                end)
+                FastTrackExecuteScript(name, data.Code)
+            end)
+
+            autoAction.MouseButton1Click:Connect(function()
+                SystemConfig.LuaAutoLoadScripts = SystemConfig.LuaAutoLoadScripts or {}
+                if SystemConfig.LuaAutoLoadScripts[name] then
+                    SystemConfig.LuaAutoLoadScripts[name] = nil
+                else
+                    SystemConfig.LuaAutoLoadScripts[name] = true
+                end
+                SaveConfigData()
+                RebuildScrollInventory()
+            end)
+
+            pencilAction.MouseButton1Click:Connect(function()
+                OpenScriptDetail(name, data.Code, "scripts")
+            end)
+
+        elseif CurrentView == "hidden" then
+            -- Name | A | Pencil | Restore
+            local runAction = makeAction(displayName, 0.40, 0, GREY_OFF)
+
+            local isAuto = SystemConfig.LuaAutoLoadScripts and SystemConfig.LuaAutoLoadScripts[name] == true
+            local autoAction = makeAction(isAuto and "A●" or "A", 0.14, 0.40,
+                isAuto and GREY_ON or GREY_OFF)
+
+            local pencilAction = makeAction("✏", 0.16, 0.54, Color3.fromRGB(52, 52, 52))
+            local restoreAction = makeAction("RESTORE", 0.30, 0.70, Color3.fromRGB(48, 58, 68))
+
+            runAction.MouseButton1Click:Connect(function()
+                runAction.BackgroundColor3 = GREY_ON
+                task.delay(0.12, function()
+                    if runAction and runAction.Parent then
+                        runAction.BackgroundColor3 = GREY_OFF
+                    end
+                end)
+                FastTrackExecuteScript(name, data.Code)
+            end)
+            autoAction.MouseButton1Click:Connect(function()
+                SystemConfig.LuaAutoLoadScripts = SystemConfig.LuaAutoLoadScripts or {}
+                if SystemConfig.LuaAutoLoadScripts[name] then
+                    SystemConfig.LuaAutoLoadScripts[name] = nil
+                else
+                    SystemConfig.LuaAutoLoadScripts[name] = true
+                end
+                SaveConfigData()
+                RebuildScrollInventory()
+            end)
+            pencilAction.MouseButton1Click:Connect(function()
+                OpenScriptDetail(name, data.Code, "hidden")
+            end)
+            restoreAction.MouseButton1Click:Connect(function()
+                SystemConfig.SavedScripts[name] = { Code = data.Code }
+                SystemConfig.HiddenScripts[name] = nil
+                SaveConfigData()
+                RebuildScrollInventory()
+                Notify("Restored: " .. name)
+            end)
+
+        else -- deleted
+            -- Name | Pencil | Restore | Permanent delete
+            local runAction = makeAction(displayName, 0.39, 0, GREY_OFF)
+            local pencilAction = makeAction("✏", 0.14, 0.39, Color3.fromRGB(52, 52, 52))
+            local restoreAction = makeAction("RESTORE", 0.29, 0.53, Color3.fromRGB(48, 58, 68))
+            local permanentDeleteAction = makeAction("X", 0.16, 0.83, Color3.fromRGB(100, 38, 38), Color3.fromRGB(255, 235, 235))
+
+            runAction.MouseButton1Click:Connect(function()
+                runAction.BackgroundColor3 = GREY_ON
+                task.delay(0.12, function()
+                    if runAction and runAction.Parent then
+                        runAction.BackgroundColor3 = GREY_OFF
+                    end
+                end)
+                FastTrackExecuteScript(name, data.Code)
+            end)
+            pencilAction.MouseButton1Click:Connect(function()
+                OpenScriptDetail(name, data.Code, "deleted")
+            end)
+            restoreAction.MouseButton1Click:Connect(function()
+                SystemConfig.SavedScripts[name] = { Code = data.Code }
+                SystemConfig.RecentlyDeletedScripts[name] = nil
+                SaveConfigData()
+                RebuildScrollInventory()
+                Notify("Restored: " .. name)
+            end)
+            permanentDeleteAction.MouseButton1Click:Connect(function()
+                SystemConfig.RecentlyDeletedScripts[name] = nil
+                if SystemConfig.ScriptColors then
+                    SystemConfig.ScriptColors[name] = nil
+                end
+                if SystemConfig.PinnedScripts then
+                    SystemConfig.PinnedScripts[name] = nil
+                end
+                if SystemConfig.LuaAutoLoadScripts then
+                    SystemConfig.LuaAutoLoadScripts[name] = nil
+                end
+                PureCleanupScript(name)
+                SaveConfigData()
+                RebuildScrollInventory()
+                Notify("Permanently deleted: " .. name)
+            end)
+        end
+    end
+
+    ScrollList.CanvasSize = UDim2.new(0, 0, 0, GridListLayout.AbsoluteContentSize.Y + 4)
+end
+
+-- Expire deleted scripts after 24 hours, even if the loader stays open.
+task.spawn(function()
+    while task.wait(60) do
+        local now = os.time()
+        local removedAny = false
+        for name, data in pairs(SystemConfig.RecentlyDeletedScripts) do
+            local deletedAt = type(data) == "table" and tonumber(data.DeletedAt) or nil
+            if deletedAt and now - deletedAt >= 24 * 60 * 60 then
+                SystemConfig.RecentlyDeletedScripts[name] = nil
+                if SystemConfig.ScriptColors then SystemConfig.ScriptColors[name] = nil end
+                if SystemConfig.PinnedScripts then SystemConfig.PinnedScripts[name] = nil end
+                if SystemConfig.LuaAutoLoadScripts then SystemConfig.LuaAutoLoadScripts[name] = nil end
+                PureCleanupScript(name)
+                removedAny = true
+            end
+        end
+        if removedAny then
+            SaveConfigData()
+            RebuildScrollInventory()
+        end
+    end
+end)
+
+SearchBox:GetPropertyChangedSignal("Text"):Connect(function()
+    RebuildScrollInventory()
+end)
+
+ViewHeaderBtn.MouseButton1Click:Connect(function()
+    CurrentView = "scripts"
+    ShowingHiddenScripts = false
+    RebuildScrollInventory()
+end)
+
+HiddenScriptsSettingBtn.MouseButton1Click:Connect(function()
+    CurrentView = "hidden"
+    ShowingHiddenScripts = true
+    Page2Frame.Visible = false
+    MusicPageFrame.Visible = false
+    ScriptDetailFrame.Visible = false
+    Page1Frame.Visible = true
+    NavBtn.Text = "SETTINGS  →"
+    RebuildScrollInventory()
+end)
+
+RecentlyDeletedBtn.MouseButton1Click:Connect(function()
+    CurrentView = "deleted"
+    ShowingHiddenScripts = false
+    Page2Frame.Visible = false
+    MusicPageFrame.Visible = false
+    ScriptDetailFrame.Visible = false
+    Page1Frame.Visible = true
+    NavBtn.Text = "SETTINGS  →"
+    RebuildScrollInventory()
+end)
+
+SaveBtn.MouseButton1Click:Connect(function()
+    local name = NameInput.Text
+    local code = CodeInput.Text
+    if name ~= "" and code ~= "" then
+        SystemConfig.SavedScripts[name] = { Code = code }
+        SaveConfigData()
+        RebuildScrollInventory()
+        NameInput.Text = ""
+        CodeInput.Text = ""
+        Notify("Saved: " .. name)
+    else
+        Notify("Name and script required")
+    end
+end)
+
+RebuildScrollInventory()
+
+-- Nav Logic
+NavBtn.MouseButton1Click:Connect(function()
+    if ScriptDetailFrame.Visible then
+        CloseScriptDetail()
+        return
+    end
+    if MusicPageFrame.Visible then
+        MusicPageFrame.Visible = false
+        Page2Frame.Visible = true
+        Page1Frame.Visible = false
+        ScriptDetailFrame.Visible = false
+        NavBtn.Text = "←  SCRIPTS"
+    elseif Page1Frame.Visible then
+        Page1Frame.Visible = false
+        Page2Frame.Visible = true
+        MusicPageFrame.Visible = false
+        ScriptDetailFrame.Visible = false
+        NavBtn.Text = "←  SCRIPTS"
+    else
+        Page1Frame.Visible = true
+        Page2Frame.Visible = false
+        MusicPageFrame.Visible = false
+        ScriptDetailFrame.Visible = false
+        NavBtn.Text = "SETTINGS  →"
+    end
+end)
+
+CustomNameInput:GetPropertyChangedSignal("Text"):Connect(function()
+    local newName = CustomNameInput.Text
+    if #newName > 0 then
+        SystemConfig.CustomName = newName
+        label.Text = string.format('<font color="#d0d0d0">%s</font> | %d fps | %d ms | %s', SystemConfig.CustomName, 0, 0, os.date("%H:%M:%S"))
+    end
+end)
+
+CustomNameInput.FocusLost:Connect(function()
+    if #SystemConfig.CustomName > 0 then
+        SaveConfigData()
+    end
+end)
+
+ShineToggleBtn.MouseButton1Click:Connect(function()
+    SystemConfig.ShineEnabled = not SystemConfig.ShineEnabled
+    ShineToggleBtn.BackgroundColor3 = SystemConfig.ShineEnabled and Color3.fromRGB(70, 70, 70) or Color3.fromRGB(45, 45, 45)
+    ShineToggleBtn.Text = "TOP BAR SHINE: " .. (SystemConfig.ShineEnabled and "ON" or "OFF")
+    SaveConfigData()
+    Notify("Top Bar Shine: " .. (SystemConfig.ShineEnabled and "ON" or "OFF"))
+end)
+
+SavePosBtn.MouseButton1Click:Connect(function()
+    SystemConfig.SavedUIPosition = {
+        XScale = RootFrame.Position.X.Scale,
+        XOffset = RootFrame.Position.X.Offset,
+        YScale = RootFrame.Position.Y.Scale,
+        YOffset = RootFrame.Position.Y.Offset
+    }
+    SaveConfigData()
+    SavePosBtn.Text = "SAVED!"
+    Notify("UI position saved")
+    task.delay(1, function() if SavePosBtn and SavePosBtn.Parent then SavePosBtn.Text = "SAVE UI POSITION" end end)
+end)
+
+CrosshairTextInput:GetPropertyChangedSignal("Text"):Connect(function()
+    SystemConfig.CrosshairText = CrosshairTextInput.Text
+end)
+CrosshairTextInput.FocusLost:Connect(function()
+    SaveConfigData()
+end)
+
+CrosshairToggleBtn.MouseButton1Click:Connect(function()
+    SystemConfig.CrosshairEnabled = not SystemConfig.CrosshairEnabled
+    CrosshairToggleBtn.BackgroundColor3 = SystemConfig.CrosshairEnabled and Color3.fromRGB(70, 70, 70) or Color3.fromRGB(45, 45, 45)
+    CrosshairToggleBtn.Text = "CROSSHAIR: " .. (SystemConfig.CrosshairEnabled and "ON" or "OFF")
+    SaveConfigData()
+    Notify("Crosshair: " .. (SystemConfig.CrosshairEnabled and "ON" or "OFF"))
+end)
+
+TextToggleBtn.MouseButton1Click:Connect(function()
+    SystemConfig.CrosshairTextEnabled = not SystemConfig.CrosshairTextEnabled
+    TextToggleBtn.BackgroundColor3 = SystemConfig.CrosshairTextEnabled and Color3.fromRGB(70, 70, 70) or Color3.fromRGB(45, 45, 45)
+    TextToggleBtn.Text = "CROSSHAIR TEXT: " .. (SystemConfig.CrosshairTextEnabled and "ON" or "OFF")
+    SaveConfigData()
+    Notify("Crosshair Text: " .. (SystemConfig.CrosshairTextEnabled and "ON" or "OFF"))
+end)
+
+StickToggleBtn.MouseButton1Click:Connect(function()
+    SystemConfig.CrosshairStickEnabled = not SystemConfig.CrosshairStickEnabled
+    StickToggleBtn.BackgroundColor3 = SystemConfig.CrosshairStickEnabled and Color3.fromRGB(70, 70, 70) or Color3.fromRGB(45, 45, 45)
+    StickToggleBtn.Text = "CROSSHAIR STICK: " .. (SystemConfig.CrosshairStickEnabled and "ON" or "OFF")
+    SaveConfigData()
+    Notify("Crosshair Stick: " .. (SystemConfig.CrosshairStickEnabled and "ON" or "OFF"))
+end)
+
+-- Dragging
+local dragging, dragStart, startPos, activeInput
+local dragMoved = false
+
+bar.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragMoved = false
+        dragStart = input.Position
+        startPos = RootFrame.Position
+        activeInput = input
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if not dragging then return end
+    if input.UserInputType == Enum.UserInputType.MouseMovement or input == activeInput then
+        local delta = input.Position - dragStart
+        if delta.Magnitude > 5 then dragMoved = true end
+        RootFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+    end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = false
+        activeInput = nil
+    end
+end)
+
+bar.Activated:Connect(function()
+    if dragMoved then
+        dragMoved = false
+        return
+    end
+    local isVisible = not MainFrame.Visible
+    MainFrame.Visible = isVisible
+    RootFrame.Size = isVisible and UDim2.fromOffset(320, 368) or UDim2.fromOffset(320, 30)
+end)
+
+local fps, frames, elapsed = 0, 0, 0
+RunService.RenderStepped:Connect(function(dt)
+    frames = frames + 1
+    elapsed = elapsed + dt
+    if elapsed >= 1 then
+        fps = math.floor(frames / elapsed + 0.5)
+        frames, elapsed = 0, 0
+    end
+end)
+
+task.spawn(function()
+    while gui.Parent do
+        local ping = 0
+        pcall(function() ping = math.floor(Stats.Network.ServerStatsItem["Data Ping"]:GetValue() + 0.5) end)
+        label.Text = string.format('<font color="#d0d0d0">%s</font> | %d fps | %d ms | %s', SystemConfig.CustomName, fps, ping, os.date("%H:%M:%S"))
+        task.wait(0.5)
+    end
+end)
+
+-- ================= CROSSHAIR STICK ENGINE =================
+local function WorldToScreen(worldPos: Vector3): Vector2?
+    local cam = workspace.CurrentCamera
+    if not cam then return nil end
+    local rel = cam.CFrame:PointToObjectSpace(worldPos)
+    if rel.Z >= 0 then return nil end
+    local vp = cam.ViewportSize
+    local tanHalf = math.tan(math.rad(cam.FieldOfView) * 0.5)
+    local aspect = vp.X / vp.Y
+    local sx = (rel.X / (-rel.Z * tanHalf * aspect)) * (vp.X * 0.5)
+    local sy = (rel.Y / (-rel.Z * tanHalf)) * (vp.Y * 0.5)
+    return Vector2.new(sx, sy)
+end
+
+local function getHeadPos(character: Model): Vector3?
+    local head = character:FindFirstChild("Head")
+    if head and head:IsA("BasePart") then return head.Position end
+    local hrp = character:FindFirstChild("HumanoidRootPart")
+    if hrp and hrp:IsA("BasePart") then return hrp.Position end
+    return nil
+end
+
+local function isAlive(model: Model?): boolean
+    if not model then return false end
+    local hum = model:FindFirstChildOfClass("Humanoid")
+    return hum ~= nil and hum.Health > 0
+end
+
+local function findStickTarget(): (Vector2?, Model?)
+    local myTeam = player.Team
+    local bestDist, bestScreen, bestModel = SystemConfig.StickFOV, nil, nil
+    for _, other in ipairs(Players:GetPlayers()) do
+        if other ~= player then
+            local char = other.Character
+            if isAlive(char) then
+                local skip = false
+                if SystemConfig.StickTeamCheck and myTeam and other.Team == myTeam then
+                    skip = true
+                end
+                if not skip then
+                    local head = getHeadPos(char)
+                    if head then
+                        local screen = WorldToScreen(head)
+                        if screen then
+                            local d = screen.Magnitude
+                            if d < bestDist then
+                                bestDist = d
+                                bestScreen = screen
+                                bestModel = char
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return bestScreen, bestModel
+end
+
+local stickOffset = Vector2.new(0, 0)
+
+RunService.RenderStepped:Connect(function(dt)
+    if not SystemConfig.CrosshairStickEnabled or not SystemConfig.CrosshairEnabled then
+        stickOffset = stickOffset:Lerp(Vector2.new(0, 0), math.clamp(dt * 10, 0, 1))
+        return
+    end
+    local screen, _ = findStickTarget()
+    local target = screen or Vector2.new(0, 0)
+    stickOffset = stickOffset:Lerp(target, math.clamp(dt * SystemConfig.StickSmoothing, 0, 1))
+end)
+
+-- Rainbow Crosshair
+local CrosshairGui = Instance.new("ScreenGui")
+CrosshairGui.Name = "AcidCrosshairTop"
+CrosshairGui.ResetOnSpawn = false
+CrosshairGui.IgnoreGuiInset = true
+CrosshairGui.DisplayOrder = 2147483647
+CrosshairGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+CrosshairGui.Parent = playerGui
+
+RunService.RenderStepped:Connect(function()
+    if CrosshairGui.DisplayOrder ~= 2147483647 then
+        CrosshairGui.DisplayOrder = 2147483647
+    end
+    pcall(function()
+        local cg = game:GetService("CoreGui")
+        if CrosshairGui.Parent ~= cg then
+            CrosshairGui.Parent = cg
+        end
+    end)
+end)
+
+local center = Instance.new("Frame")
+center.Size = UDim2.fromOffset(0, 0)
+center.Position = UDim2.fromScale(0.5, 0.5)
+center.BackgroundTransparency = 1
+center.ZIndex = 2147483647
+center.Parent = CrosshairGui
+
+local crosshair = Instance.new("Frame")
+crosshair.Size = UDim2.fromOffset(60, 60)
+crosshair.AnchorPoint = Vector2.new(0.5, 0.5)
+crosshair.BackgroundTransparency = 1
+crosshair.ZIndex = 2147483647
+crosshair.Parent = center
+
+local scale = Instance.new("UIScale")
+scale.Parent = crosshair
+
+local crosshairLabel = Instance.new("TextLabel")
+crosshairLabel.Size = UDim2.fromOffset(100, 20)
+crosshairLabel.AnchorPoint = Vector2.new(0.5, 0)
+crosshairLabel.Position = UDim2.new(0, 0, 0, 22)
+crosshairLabel.BackgroundTransparency = 1
+crosshairLabel.Text = SystemConfig.CrosshairText
+crosshairLabel.Font = Enum.Font.Arcade
+crosshairLabel.TextSize = 14
+crosshairLabel.ZIndex = 2147483647
+crosshairLabel.Parent = center
+
+local function createWordGlow()
+    local glowLabel = Instance.new("TextLabel")
+    glowLabel.Name = "CrosshairWordGlow"
+    glowLabel.Size = crosshairLabel.Size
+    glowLabel.AnchorPoint = crosshairLabel.AnchorPoint
+    glowLabel.Position = crosshairLabel.Position
+    glowLabel.BackgroundTransparency = 1
+    glowLabel.Text = crosshairLabel.Text
+    glowLabel.Font = crosshairLabel.Font
+    glowLabel.TextSize = crosshairLabel.TextSize
+    glowLabel.TextColor3 = crosshairLabel.TextColor3
+    glowLabel.TextTransparency = 1
+    glowLabel.TextXAlignment = crosshairLabel.TextXAlignment
+    glowLabel.TextYAlignment = crosshairLabel.TextYAlignment
+    glowLabel.ZIndex = 2147483645
+    glowLabel.Parent = center
+
+    local glowStroke = Instance.new("UIStroke")
+    glowStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+    glowStroke.Color = crosshairLabel.TextColor3
+    glowStroke.Thickness = 1.3
+    glowStroke.Transparency = 0.66
+    glowStroke.Enabled = SystemConfig.CrosshairTextGlowEnabled
+    glowStroke.Parent = glowLabel
+
+    return glowLabel, glowStroke
+end
+
+local wordGlow, wordGlowStroke = createWordGlow()
+
+local waveTextObjects = {}
+local waveTextStrokeObjects = {}
+local waveGlowStrokeObjects = {}
+local waveGlyphData = {}
+local lastWaveText = nil
+local lastWaveMode = nil
+local lastWaveTextSize = nil
+
+local function clearWaveText()
+    for _, object in ipairs(waveTextObjects) do
+        if object and object.Parent then object:Destroy() end
+    end
+    for _, object in ipairs(waveTextStrokeObjects) do
+        if object and object.Parent then object:Destroy() end
+    end
+    for _, object in ipairs(waveGlowStrokeObjects) do
+        if object and object.Parent then object:Destroy() end
+    end
+    table.clear(waveTextObjects)
+    table.clear(waveTextStrokeObjects)
+    table.clear(waveGlowStrokeObjects)
+    table.clear(waveGlyphData)
+end
+
+local function splitTextCharacters(value)
+    local characters = {}
+    local ok = pcall(function()
+        for _, codepoint in utf8.codes(value) do
+            table.insert(characters, utf8.char(codepoint))
+        end
+    end)
+    if not ok then
+        table.clear(characters)
+        for i = 1, #value do
+            table.insert(characters, value:sub(i, i))
+        end
+    end
+    return characters
+end
+
+local function rebuildWaveText(textValue, textSize)
+    clearWaveText()
+    lastWaveText = textValue
+    lastWaveMode = "Wave"
+    lastWaveTextSize = textSize
+
+    if textValue == "" then
+        return
+    end
+
+    local characters = splitTextCharacters(textValue)
+    if #characters == 0 then return end
+
+    local widths = {}
+    local totalWidth = 0
+    for index, character in ipairs(characters) do
+        local measured = TextService:GetTextSize(
+            character,
+            textSize,
+            crosshairLabel.Font,
+            Vector2.new(1000, textSize + 12)
+        ).X
+        local width = math.max(measured, textSize * 0.28, 4)
+        widths[index] = width
+        totalWidth += width
+    end
+
+    local cursorX = -math.max(totalWidth * 0.5, 1)
+    local direction = 1
+
+    for index, character in ipairs(characters) do
+        local width = widths[index]
+        local x = cursorX + width * 0.5
+
+        local glyph = Instance.new("TextLabel")
+        glyph.Name = "WaveGlyph"
+        glyph.BackgroundTransparency = 1
+        glyph.AnchorPoint = Vector2.new(0.5, 0.5)
+        glyph.Size = UDim2.fromOffset(width + 2, textSize + 8)
+        glyph.Position = UDim2.new(0, x, 0, 22)
+        glyph.Text = character
+        glyph.Font = crosshairLabel.Font
+        glyph.TextSize = textSize
+        glyph.TextColor3 = crosshairLabel.TextColor3
+        glyph.TextXAlignment = Enum.TextXAlignment.Center
+        glyph.TextYAlignment = Enum.TextYAlignment.Center
+        glyph.ZIndex = 2147483647
+        glyph.Parent = center
+        table.insert(waveTextObjects, glyph)
+
+        local glyphStroke = Instance.new("UIStroke")
+        glyphStroke.Color = Color3.fromRGB(0, 0, 0)
+        glyphStroke.Thickness = 1.5
+        glyphStroke.Enabled = SystemConfig.CrosshairTextOutlineEnabled
+        glyphStroke.Parent = glyph
+        table.insert(waveTextStrokeObjects, glyphStroke)
+
+        local glowGlyph = Instance.new("TextLabel")
+        glowGlyph.Name = "WaveGlyphGlow"
+        glowGlyph.BackgroundTransparency = 1
+        glowGlyph.AnchorPoint = glyph.AnchorPoint
+        glowGlyph.Size = glyph.Size
+        glowGlyph.Position = glyph.Position
+        glowGlyph.Text = character
+        glowGlyph.Font = glyph.Font
+        glowGlyph.TextSize = textSize
+        glowGlyph.TextColor3 = glyph.TextColor3
+        glowGlyph.TextTransparency = 1
+        glowGlyph.TextXAlignment = glyph.TextXAlignment
+        glowGlyph.TextYAlignment = glyph.TextYAlignment
+        glowGlyph.ZIndex = 2147483645
+        glowGlyph.Parent = center
+        table.insert(waveTextObjects, glowGlyph)
+
+        local glowStroke = Instance.new("UIStroke")
+        glowStroke.Color = glyph.TextColor3
+        glowStroke.Thickness = 0.75
+        glowStroke.Transparency = 0.78
+        glowStroke.Enabled = SystemConfig.CrosshairTextGlowEnabled
+        glowStroke.Parent = glowGlyph
+        table.insert(waveGlowStrokeObjects, glowStroke)
+
+        table.insert(waveGlyphData, {
+            Main = glyph,
+            Glow = glowGlyph,
+            X = x,
+            Index = index,
+            Direction = direction,
+        })
+
+        cursorX += width
+    end
+end
+
+local function updateWaveText(elapsed)
+    local amplitude = 5.5
+    local phaseStep = 0.58
+    local speed = math.clamp(tonumber(SystemConfig.WaveSpeed) or 5, 1, 20)
+
+    for _, data in ipairs(waveGlyphData) do
+        local phase = ((data.Index - 1) * phaseStep) - (elapsed * speed)
+        local y = amplitude * math.sin(phase)
+        local slope = amplitude * math.cos(phase) * phaseStep
+        local rotation = math.deg(math.atan(slope)) * 0.35
+        local position = UDim2.new(0, data.X, 0, 22 + y)
+
+        data.Main.Position = position
+        data.Main.Rotation = rotation
+        data.Glow.Position = position
+        data.Glow.Rotation = rotation
+    end
+end
+
+local textStroke = Instance.new("UIStroke")
+textStroke.Color = Color3.fromRGB(0, 0, 0)
+textStroke.Thickness = 1.5
+textStroke.Enabled = SystemConfig.CrosshairTextOutlineEnabled
+textStroke.Parent = crosshairLabel
+
+local STATIC_COLOR = Color3.fromRGB(235, 235, 235)
+
+local lineStrokes = {}
+local glowLayers = {}
+
+local function makeLine(w, h)
+    local glow = Instance.new("Frame")
+    glow.Name = "CrosshairGlow"
+    glow.AnchorPoint = Vector2.new(0.5, 0.5)
+    glow.Size = UDim2.fromOffset(w, h)
+    glow.BackgroundColor3 = STATIC_COLOR
+    glow.BackgroundTransparency = 0.75
+    glow.BorderSizePixel = 0
+    glow.ZIndex = 1
+    glow.Parent = crosshair
+
+    local glowCorner = Instance.new("UICorner")
+    glowCorner.CornerRadius = UDim.new(0, 2.25)
+    glowCorner.Parent = glow
+
+    local glowGradient = Instance.new("UIGradient")
+    glowGradient.Name = "SoftNeonFalloff"
+    glowGradient.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0.00, 1.00),
+        NumberSequenceKeypoint.new(0.20, 0.62),
+        NumberSequenceKeypoint.new(0.50, 0.34),
+        NumberSequenceKeypoint.new(0.80, 0.62),
+        NumberSequenceKeypoint.new(1.00, 1.00),
+    })
+    glowGradient.Rotation = 0
+    glowGradient.Parent = glow
+
+    local line = Instance.new("Frame")
+    line.Name = "CrosshairSegment"
+    line.AnchorPoint = Vector2.new(0.5, 0.5)
+    line.Size = UDim2.fromOffset(w, h)
+    line.BackgroundColor3 = STATIC_COLOR
+    line.BorderSizePixel = 0
+    line.ZIndex = 2
+    line.Parent = crosshair
+
+    local lineCorner = Instance.new("UICorner")
+    lineCorner.CornerRadius = UDim.new(0, 2.25)
+    lineCorner.Parent = line
+
+    local stroke = Instance.new("UIStroke")
+    stroke.Color = Color3.fromRGB(0, 0, 0)
+    stroke.Thickness = 1.5
+    stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    stroke.Enabled = SystemConfig.CrosshairOutlineEnabled
+    stroke.Parent = line
+
+    table.insert(lineStrokes, stroke)
+    table.insert(glowLayers, {
+        Glow = glow,
+        Gradient = glowGradient,
+        Line = line,
+    })
+    return line
+end
+
+local top, bottom, left, right = makeLine(1, 14), makeLine(1, 14), makeLine(14, 1), makeLine(14, 1)
+local lines = {top, bottom, left, right}
+local hue, rotation, pulse = 0, 0, 0
+
+RunService.RenderStepped:Connect(function(dt)
+    crosshair.Visible = SystemConfig.CrosshairEnabled
+
+    if crosshairLabel.Text ~= SystemConfig.CrosshairText then
+        crosshairLabel.Text = SystemConfig.CrosshairText
+    end
+
+    if not SystemConfig.CrosshairEnabled then
+        return
+    end
+
+    local effSpin, effPulse = GetEffectiveCrosshairParams()
+
+    local mode = SystemConfig.CrosshairColorMode or "Rainbow"
+    if mode == "Rainbow" then
+        hue = (hue + dt * 0.25) % 1
+    end
+    rotation = (rotation + dt * effSpin) % 360
+    pulse = pulse + dt * effPulse
+
+    local color
+    local a = (math.sin(pulse) + 1) / 2
+    if mode == "Rainbow" then
+        color = Color3.fromHSV(hue, 1, 1)
+    elseif mode == "RedToBlack" then
+        color = Color3.fromRGB(200, 30, 70):Lerp(Color3.fromRGB(10, 0, 0), 1 - a)
+    elseif mode == "WhiteToBlack" then
+        color = Color3.fromRGB(255, 255, 255):Lerp(Color3.fromRGB(0, 0, 0), 1 - a)
+    else
+        color = Color3.fromRGB(255, 255, 255)
+    end
+
+    local alpha = (math.sin(pulse) + 1) / 2
+    scale.Scale = 0.85 + alpha * 0.3
+    crosshair.Rotation = rotation
+
+    for _, l in ipairs(lines) do l.BackgroundColor3 = color end
+    for _, s in ipairs(lineStrokes) do
+        s.Enabled = SystemConfig.CrosshairOutlineEnabled
+        s.Color = Color3.fromRGB(0, 0, 0)
+        s.Thickness = 1.5
+    end
+    textStroke.Enabled = SystemConfig.CrosshairTextOutlineEnabled
+    textStroke.Thickness = 1.5
+    crosshairLabel.TextColor3 = color
+
+    local waveActive = SystemConfig.WaveTextEnabled == true
+    local desiredTextSize = math.floor(10 + (SystemConfig.WordThickness or 1.5) * 4)
+
+    if waveActive and (
+        lastWaveText ~= SystemConfig.CrosshairText
+        or lastWaveTextSize ~= desiredTextSize
+    ) then
+        rebuildWaveText(SystemConfig.CrosshairText, desiredTextSize)
+    elseif not waveActive and #waveTextObjects > 0 then
+        clearWaveText()
+        lastWaveText = nil
+        lastWaveMode = nil
+        lastWaveTextSize = nil
+    end
+
+    if waveActive then
+        updateWaveText(os.clock())
+    end
+
+    crosshairLabel.Visible = SystemConfig.CrosshairEnabled
+        and SystemConfig.CrosshairTextEnabled
+        and not waveActive
+
+    local wordGlowEnabled = SystemConfig.CrosshairTextGlowEnabled == true
+    wordGlow.Text = crosshairLabel.Text
+    wordGlow.TextSize = crosshairLabel.TextSize
+    wordGlow.TextColor3 = color
+    wordGlow.Position = crosshairLabel.Position
+    wordGlow.Size = crosshairLabel.Size
+    wordGlow.Font = crosshairLabel.Font
+    wordGlow.Text = crosshairLabel.Text
+    wordGlow.TextSize = crosshairLabel.TextSize
+    wordGlow.TextColor3 = color
+    wordGlow.Visible = wordGlowEnabled and SystemConfig.CrosshairTextEnabled and SystemConfig.CrosshairEnabled and not waveActive
+    wordGlowStroke.Color = color
+    wordGlowStroke.Thickness = 0.75
+    wordGlowStroke.Transparency = 0.78
+    wordGlowStroke.Enabled = wordGlowEnabled and SystemConfig.CrosshairTextEnabled and SystemConfig.CrosshairEnabled and not waveActive
+
+    for _, glyph in ipairs(waveTextObjects) do
+        if glyph:IsA("TextLabel") then
+            glyph.Visible = SystemConfig.CrosshairEnabled and SystemConfig.CrosshairTextEnabled and waveActive
+            glyph.TextColor3 = color
+            glyph.TextSize = desiredTextSize
+        end
+    end
+    for _, stroke in ipairs(waveTextStrokeObjects) do
+        stroke.Enabled = SystemConfig.CrosshairTextOutlineEnabled and waveActive
+        stroke.Thickness = 1.5
+    end
+    for _, stroke in ipairs(waveGlowStrokeObjects) do
+        stroke.Color = color
+        stroke.Enabled = wordGlowEnabled and SystemConfig.CrosshairEnabled and SystemConfig.CrosshairTextEnabled and waveActive
+    end
+
+    local offset = (4 + alpha * 8) + 7
+    local lineTh = (SystemConfig.LineThickness or 1) * 1.15
+    local neonEnabled = SystemConfig.CrosshairGlowEnabled == true
+    local originalArmLength = 14
+    local armLength = originalArmLength + (neonEnabled and 1.5 or 0)
+    top.Size    = UDim2.fromOffset(lineTh, armLength)
+    bottom.Size = UDim2.fromOffset(lineTh, armLength)
+    left.Size   = UDim2.fromOffset(armLength, lineTh)
+    right.Size  = UDim2.fromOffset(armLength, lineTh)
+    top.Position    = UDim2.new(0.5,  0,      0.5, -offset)
+    bottom.Position = UDim2.new(0.5,  0,      0.5,  offset)
+    left.Position   = UDim2.new(0.5, -offset, 0.5,  0)
+    right.Position  = UDim2.new(0.5,  offset, 0.5,  0)
+
+    local glowTransparency = 0.76 - (alpha * 0.01)
+    for _, layer in ipairs(glowLayers) do
+        local line = layer.Line
+        local width = line.Size.X.Offset
+        local height = line.Size.Y.Offset
+        local vertical = height >= width
+
+        layer.Glow.Position = line.Position
+        if vertical then
+            layer.Glow.Size = UDim2.fromOffset(width + 8.5, height)
+            layer.Gradient.Rotation = 0
+        else
+            layer.Glow.Size = UDim2.fromOffset(width, height + 8.5)
+            layer.Gradient.Rotation = 90
+        end
+
+        layer.Glow.Visible = SystemConfig.CrosshairGlowEnabled == true
+        layer.Glow.BackgroundColor3 = color
+        layer.Glow.BackgroundTransparency = glowTransparency
+    end
+
+    crosshairLabel.TextSize = desiredTextSize
+    wordGlow.TextSize = crosshairLabel.TextSize
+
+    local cam = workspace.CurrentCamera
+    local vp = cam and cam.ViewportSize or Vector2.new(1, 1)
+    local sx = stickOffset.X / math.max(vp.X, 1)
+    local sy = stickOffset.Y / math.max(vp.Y, 1)
+    center.Position = UDim2.fromScale(0.5 + sx, 0.5 + sy)
+end)
+
+print("[AXIOM CORE] Layer matrix configuration forced to absolute max ceiling.")
+
+-- ================= KILL / HIT SOUND ENGINE =================
+local function getAsset(url)
+    local ok, result = pcall(function()
+        if writefile and isfile and getcustomasset then
+            local fileName = "kill_sound_" .. tostring(#url % 100000) .. ".asset"
+            if not isfile(fileName) then
+                local data = game:HttpGet(url)
+                if data and #data > 80 then writefile(fileName, data) end
+            end
+            local asset = getcustomasset(fileName)
+            if asset and asset ~= "" then return asset end
+        end
+        return url
+    end)
+    return (ok and result) or url
+end
+
+local HIT_IDS = { "13110130082" }
+local KILL_IDS = { "15109829804", "16530229616", "16530229541", "16530229695" }
+local MC_HIT_URL = "https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/random/successful_hit.ogg"
+
+local function applySound(obj)
+    if not obj or not obj:IsA("Sound") then return end
+    local ok, value = pcall(function() return obj.SoundId end)
+    if not ok or type(value) ~= "string" then return end
+    local id = string.match(value, "%d+")
+    if not id then return end
+    if SystemConfig.HitSoundEnabled then
+        for _, hid in ipairs(HIT_IDS) do
+            if id == hid then
+                pcall(function() obj.SoundId = getAsset(MC_HIT_URL) end)
+                return
+            end
+        end
+    end
+    if SystemConfig.KillSoundEnabled then
+        for _, kid in ipairs(KILL_IDS) do
+            if id == kid then
+                local custom = SystemConfig.KillSoundId
+                if custom and custom ~= "" then
+                    pcall(function() obj.SoundId = "rbxassetid://" .. custom end)
+                end
+                return
+            end
+        end
+    end
+end
+
+game.DescendantAdded:Connect(function(obj)
+    task.spawn(function()
+        for _, delayTime in ipairs({0, 0.5, 1.5, 3}) do
+            if delayTime > 0 then task.wait(delayTime) end
+            if not obj or not obj.Parent then return end
+            pcall(applySound, obj)
+        end
+    end)
+end)
+
+task.spawn(function()
+    task.wait(0.5)
+    for _, d in ipairs(game:GetDescendants()) do
+        task.spawn(function() pcall(applySound, d) end)
+    end
+end)
+
+-- ================= UE RAINBOW THEME ENGINE =================
+local ueHue = 0
+local function findUELibrary()
+    local env = getgenv and getgenv() or _G
+    local lib = rawget(env, "Library")
+    if type(lib) == "table" and lib.AccentColor then return lib end
+    for _, v in pairs(env) do
+        if type(v) == "table" and v.AccentColor and v.ScreenGui then return v end
+    end
+    return nil
+end
+
+RunService.Heartbeat:Connect(function(dt)
+    if not SystemConfig.UEThemeEnabled then return end
+    local lib = findUELibrary()
+    if not lib then return end
+    ueHue = (ueHue + dt * 0.15) % 1
+    local color = Color3.fromHSV(ueHue, 1, 1)
+    lib.AccentColor = color
+    if lib.AccentColorDark then
+        lib.AccentColorDark = Color3.fromHSV(ueHue, 0.7, 0.6)
+    end
+    if type(lib.UpdateColorsUsingRegistry) == "function" then
+        pcall(lib.UpdateColorsUsingRegistry, lib)
+    elseif type(lib.ApplyTheme) == "function" then
+        pcall(lib.ApplyTheme, lib)
+    end
+end)
+
+-- Auto-load scripts on init
+task.defer(function()
+    task.wait(0.1)
+    RunAutoLoadScripts()
+end)
+
+-- Load notification
+task.defer(function()
+    task.wait(0.4)
+    Notify(SystemConfig.LoadNotificationName or "Loaded Acid Loader", 2.5)
+end)
